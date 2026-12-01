@@ -66,7 +66,9 @@ def _is_dh902(r: dict) -> bool:
 def fetch_one(
     client: dhanhq, symbol: str, security_id: str, years: int = 5, retries: int = 3
 ) -> pd.DataFrame | None:
-    today = datetime.now().strftime("%Y-%m-%d")
+    # Dhan's toDate is EXCLUSIVE: asking up to `today` never returns today's candle, so a run
+    # after the close silently ends at yesterday. Ask up to tomorrow so today's bar is included.
+    to_date = (datetime.now() + timedelta(days=1)).strftime("%Y-%m-%d")
     from_date = (datetime.now() - timedelta(days=years * 365)).strftime("%Y-%m-%d")
 
     r = None
@@ -76,7 +78,7 @@ def fetch_one(
             exchange_segment="NSE_EQ",
             instrument_type="EQUITY",
             from_date=from_date,
-            to_date=today,
+            to_date=to_date,
             expiry_code=0,
         )
         if r.get("status") == "success" and isinstance(r.get("data"), dict):

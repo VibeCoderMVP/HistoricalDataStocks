@@ -217,6 +217,20 @@ timestamp one day earlier (T-1). This is documented in
 The stored `date` column in `data/daily/*.parquet` carries the Dhan-returned
 (shifted) date. No auto-correction is applied — be aware when doing date-event work.
 
+**Root cause (confirmed 2026-12-01):** Dhan's daily `timestamp` is IST midnight of the
+true trading date (e.g. 2026-11-30 00:00 +05:30). `fetch_one()` parses it with
+`pd.to_datetime(..., unit="s")`, which is UTC — 18:30 on the previous day — so every bar
+is stamped one day early. Not fixed at the source on purpose:
+`trading_core.daily_bars.backfill_from_hds()` compensates with a flat +1 calendar day,
+so fixing the parse alone would double-shift the shared store. Fix both together or neither.
+
+**`toDate` is exclusive (confirmed 2026-12-01).** Probe on RELIANCE: `to_date=2026-11-30`
+returns bars through 11-27, `to_date=2026-12-01` through 11-30. `fetch_one()` used to pass
+`to_date=today`, so today's candle was never requested even after the close; it now passes
+tomorrow. Separately, Dhan had not yet published 12-01's daily candle at ~18:10 IST that
+day, so an evening `INGEST_DAILY_BARS.bat` run can still end at the previous trading day on
+the HDS layer — the bhavcopy row covers today, and the next run overlays the adjusted one.
+
 ---
 
 ## Authentication
@@ -258,6 +272,15 @@ scrip) dropped → 500 real names, 300 new vs Nifty200.
 - **Refreshed nightly since 2026-11-10**: `trading_core\INGEST_DAILY_BARS.bat` runs
   `fetch_daily.py --force --nifty500`. Before that only the Nifty 200 was refreshed, so the
   other 300 files stopped at 2026-09-08.
+- **Symbol renames are not picked up automatically.** `NIFTY_500` is a static snapshot from
+  2026-09-08. 2026-12-01: HEG was renamed **HEGAM** (HEG Advanced Materials) on NSE from
+  2026-09-22, and its old id `7368` was re-used by Dhan for a currency option, so every nightly
+  fetch failed with DH-905 and its adjusted history in the store was frozen at 2026-09-07. Fixed:
+  `"HEGAM": "1336"` (Dhan id 1336 carries the continuous 5yr history; closes match the old HEG
+  rows). The demerged **HEGRAPHITE** (listed 2026-11-27, BE series) was deliberately NOT added.
+  The stale `data/daily/HEG.parquet` (ends 2026-09-07) was left in place. A symbol that fails
+  every night with DH-905 is most likely a rename — look it up in
+  `trading_core/data/dhan_instruments_master.csv` and the latest bhavcopy.
 - Tier tagging: `HurdleCheck/nifty500_symbols.csv` + `load_tiers()` adds an `SMCS` tier
   (Nifty500 − Nifty200, ~300); `PnF_Charts/config/universes.json` got a `nifty_500` set.
 
