@@ -792,6 +792,27 @@ the committed outputs (the atp_breadth refactor onto research_stats was proven b
 
 ---
 
+## Entry Measures (added 2026-12-06)
+
+`entry_measures/` evaluates a per-stock measure at each trade's entry reference candle (last completed candle
+before `entry_minute`, same day, 09:15 on) for any trade CSV in the common schema. 1-min is primary, 5-min is
+computed alongside. First measure: `cv.py`, the owner's Cumulative Volume (close > open adds the candle's
+volume, close < open subtracts it; `cv_ratio` = CV / total volume; `move_pct` = price change since the 09:15 open).
+
+```
+cd D:\Trading\HistoricalDataStocks
+.venv\Scripts\python.exe -m entry_measures --trades <csv> --out <dir> [--measure cv] [--selfcheck 5]
+.venv\Scripts\python.exe -m entry_measures.cv_study [--report-only]     # the 8-book study
+```
+
+A new measure = one module with `NAME`, `COLUMNS`, `KEY`, `per_candle(candles)` and `plain(rows)` (self-check),
+listed in `MEASURES`. Output adds `<column>_1m` / `_5m` and `em_group` (main / early / exclusion reason). Vendor
+volume defects are repaired on read (`clean_volume`: 2^32 wrap, other negatives = 0). Study outputs: enriched CSVs
+in `data/entry_measures/` (gitignored); result `D:\Trading\docs\CV_AT_ENTRY_SUMMARY.md` (2026-12-06: no candidate,
+0 of 8 books). The ATP-breadth and trade-audit helpers it imports are unchanged.
+
+---
+
 ## Known Limitations
 
 - **Nifty 500:** Daily TF built 2026-09-08 (`instruments.py::NIFTY_500`, `data/daily/` now 500
