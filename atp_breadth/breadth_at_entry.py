@@ -338,7 +338,7 @@ def _simple_status_at(symbol: str, entry_minute: pd.Timestamp) -> tuple[str | No
     a = pd.read_parquet(p, columns=["time", "close", "atp_est"])
     day = a["time"].dt.date == entry_minute.date()
     in_session = (a["time"].dt.hour * 60 + a["time"].dt.minute) >= 9 * 60 + 15
-    prev = a[day & in_session & (a["time"] < entry_minute) & a["atp_est"].notna()]
+    prev = a[day & in_session & (a["time"] <= entry_minute - pd.Timedelta(minutes=1)) & a["atp_est"].notna()]
     if prev.empty:
         return None, None
     last = prev.iloc[-1]

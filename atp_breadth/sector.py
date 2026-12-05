@@ -31,7 +31,6 @@ from __future__ import annotations
 
 import csv
 import json
-import math
 from pathlib import Path
 
 import numpy as np
@@ -40,12 +39,21 @@ import pandas as pd
 from . import breadth_at_entry as bae
 from . import report as R
 from . import sector_map as _sector_map
+from research_stats import (
+    MATERIAL,
+    N_INFLUENCE,
+    N_SEEDS,
+    demean,
+    diff_ci,
+    excludes_zero,
+    year_rule_ok,
+    year_stability,
+)
+from research_stats import influence as _influence
+from research_stats import seed_stability as _seed_stability
 
 SECTOR_MIN_PEERS = 5
 SECTOR_COV_MIN = 0.80
-MATERIAL = 0.05          # abs(diff) >= 0.05% per trade, about one round-trip cost
-N_SEEDS = 40             # bootstrap-seed stability (>= 20 required)
-N_INFLUENCE = 3          # few-days influence check: drop the 3 most influential days
 R_BANDS = ["< -20", "-20..-5", "-5..+5", "+5..+20", "> +20"]
 KEEP = ["symbol", "entry_minute", "entry_price", "pnl_pct", "source", "book", "tier", "analysis_group",
         "own_status", "breadth_tier", "breadth_n200", "n200_up", "n200_n", "n200_coverage"]
@@ -244,7 +252,7 @@ def selfcheck_sector(sec: pd.DataFrame, map_path: Path | str, k: int = 5, seed: 
         if a is None:
             return None
         session_open = em.normalize() + pd.Timedelta(hours=9, minutes=15)   # same day, 09:15 on
-        sel = (a["time"] >= session_open) & (a["time"] < em) & a["atp_est"].notna()
+        sel = (a["time"] >= session_open) & (a["time"] <= em - pd.Timedelta(minutes=1)) & a["atp_est"].notna()
         prev = a[sel]
         if prev.empty:
             return None
@@ -307,11 +315,6 @@ def add_derived(df: pd.DataFrame) -> pd.DataFrame:
     return df
 
 
-def demean(main: pd.DataFrame) -> pd.Series:
-    """pnl_pct minus the mean pnl_pct of the set's main-set trades on the same day."""
-    return main["pnl_pct"] - main.groupby("date")["pnl_pct"].transform("mean")
-
-
 def test_frame(main: pd.DataFrame, trim: bool = False, own_demean: bool = False) -> pd.DataFrame:
     """Sector-main trades on days with both sides, `dm` = day-demeaned pnl (column pnl_pct kept)."""
     m = main[main["pnl_pct"].abs() <= R.TRIM_PNL] if trim else main
@@ -321,23 +324,6 @@ def test_frame(main: pd.DataFrame, trim: bool = False, own_demean: bool = False)
         t["dm"] = demean(t)
     g = t.groupby("date")["r_side"].agg(lambda x: (x == "R>=0").any() and (x == "R<0").any())
     return t[t["date"].map(g).astype(bool)]
-
-
-def _boot_frame(t: pd.DataFrame, col: str) -> pd.DataFrame:
-    return pd.DataFrame({"date": t["date"].to_numpy(), "pnl_pct": t[col].to_numpy(float)})
-
-
-def diff_ci(t: pd.DataFrame, col: str, ma: np.ndarray, mb: np.ndarray, seed: int = R.SEED):
-    a, b = t.loc[ma, col], t.loc[mb, col]
-    d = a.mean() - b.mean() if len(a) and len(b) else np.nan
-    if len(a) < 5 or len(b) < 5:
-        return d, (np.nan, np.nan), len(a), len(b)
-    ci = R.DayBoot(_boot_frame(t, col), seed=seed).diff(np.asarray(ma), np.asarray(mb))
-    return d, ci, len(a), len(b)
-
-
-def _excl0(ci) -> bool:
-    return bool(np.isfinite(ci[0]) and (ci[0] > 0 or ci[1] < 0))
 
 
 def within_day(main: pd.DataFrame, trim: bool = False, own_demean: bool = False, boot: bool = True) -> dict:
@@ -352,17 +338,9 @@ def within_day(main: pd.DataFrame, trim: bool = False, own_demean: bool = False,
 
 
 def year_test(t: pd.DataFrame, d_all: float) -> tuple[int, int, list[str]]:
-    same = elig = 0
-    yrs = []
-    for y, x in t.groupby("year"):
-        a, b = x.loc[x["r_side"] == "R>=0", "dm"], x.loc[x["r_side"] == "R<0", "dm"]
-        if len(a) >= R.MIN_YEAR_N and len(b) >= R.MIN_YEAR_N:
-            dy = a.mean() - b.mean()
-            elig += 1
-            same += int(np.sign(dy) == np.sign(d_all))
-            yrs.append(f"{y}:{dy:+.4f} ({len(a)}/{len(b)})")
-        else:
-            yrs.append(f"{y}:n<{R.MIN_YEAR_N} ({len(a)}/{len(b)})")
+    same, elig, per_year = year_stability(t, (t["r_side"] == "R>=0"), (t["r_side"] == "R<0"), "dm", d_all)
+    yrs = [f"{r['year']}:{r['d']:+.4f} ({r['na']}/{r['nb']})" if r["eligible"]
+           else f"{r['year']}:n<{R.MIN_YEAR_N} ({r['na']}/{r['nb']})" for r in per_year]
     return same, elig, yrs
 
 
@@ -379,9 +357,9 @@ def run_rule(first_main: pd.DataFrame, conf_main: pd.DataFrame, trim: bool) -> d
     f = within_day(first_main, trim, boot=False)
     c = within_day(conf_main, trim)
     same, elig, yrs = year_test(f["t"], f["d"])
-    first_ok = elig > 0 and same >= math.ceil(2 * elig / 3)
+    first_ok = year_rule_ok(same, elig)
     sign_ok = bool(np.isfinite(c["d"]) and np.isfinite(f["d"]) and np.sign(c["d"]) == np.sign(f["d"]))
-    ci_ok = _excl0(c["ci"]) and sign_ok
+    ci_ok = excludes_zero(c["ci"]) and sign_ok
     material = bool(np.isfinite(f["d"]) and np.isfinite(c["d"]) and abs(f["d"]) >= MATERIAL
                     and abs(c["d"]) >= MATERIAL)
     if first_ok and sign_ok and ci_ok:
@@ -409,33 +387,12 @@ def combine(full: dict, trim: dict) -> str:
 
 
 def seed_stability(t: pd.DataFrame, n: int = N_SEEDS) -> dict:
-    ma, mb = (t["r_side"] == "R>=0").to_numpy(), (t["r_side"] == "R<0").to_numpy()
-    if ma.sum() < 5 or mb.sum() < 5:
-        return {"n": 0}
-    bf = _boot_frame(t, "dm")
-    cis = [R.DayBoot(bf, seed=R.SEED + k).diff(ma, mb) for k in range(1, n + 1)]
-    lo, hi = np.array([c[0] for c in cis]), np.array([c[1] for c in cis])
-    excl = np.array([_excl0(c) for c in cis])
-    return {"n": n, "lo_min": float(lo.min()), "lo_max": float(lo.max()), "hi_min": float(hi.min()),
-            "hi_max": float(hi.max()), "excl_share": float(excl.mean())}
+    return _seed_stability(t, (t["r_side"] == "R>=0").to_numpy(), (t["r_side"] == "R<0").to_numpy(), "dm", n)
 
 
 def influence(t: pd.DataFrame, d_full: float) -> dict:
     """Drop the N_INFLUENCE days whose leave-one-out removal moves the difference most toward zero."""
-    if not np.isfinite(d_full) or t["date"].nunique() <= N_INFLUENCE + 2:
-        return {}
-    a = (t["r_side"] == "R>=0")
-    g = pd.DataFrame({"sa": t["dm"].where(a, 0.0), "na": a.astype(float),
-                      "sb": t["dm"].where(~a, 0.0), "nb": (~a).astype(float), "date": t["date"]}).groupby("date").sum()
-    SA, NA, SB, NB = g.sum()
-    with np.errstate(divide="ignore", invalid="ignore"):
-        loo = (SA - g["sa"]) / (NA - g["na"]) - (SB - g["sb"]) / (NB - g["nb"])
-    drop = (np.sign(d_full) * loo).sort_values().index[:N_INFLUENCE].tolist()
-    t2 = t[~t["date"].isin(drop)]
-    ma, mb = (t2["r_side"] == "R>=0").to_numpy(), (t2["r_side"] == "R<0").to_numpy()
-    d, ci, na, nb = diff_ci(t2, "dm", ma, mb)
-    return {"dropped": drop, "d": float(d), "ci": [float(ci[0]), float(ci[1])], "na": na, "nb": nb,
-            "excl0": _excl0(ci) and np.sign(d) == np.sign(d_full)}
+    return _influence(t, t["r_side"] == "R>=0", "dm", d_full, N_INFLUENCE)
 
 
 def _f(x, nd=3):

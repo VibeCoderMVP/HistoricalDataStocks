@@ -17,18 +17,19 @@ supplied with --notes / --notes-end.
 """
 from __future__ import annotations
 
-import math
 from dataclasses import dataclass, field
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 
+from research_stats import (  # noqa: F401  (shared evaluation conventions; re-exported for sector.py)
+    MIN_YEAR_N, N_BOOT, SEED, TRIM_PNL, DayBoot, fmt, md_table, pf, stats, trim, year_rule_ok,
+    year_stability,
+)
+from research_stats import holdout_split as _holdout_split  # noqa: E402
+
 BANDS = ["0-20", "20-40", "40-60", "60-80", "80-100"]
-N_BOOT = 2000
-SEED = 20261205
-MIN_YEAR_N = 30
-TRIM_PNL = 8.0   # standard sensitivity run: drop trades with abs(pnl_pct) > 8%
 TIERS = ["Nifty50", "NiftyNext50", "Rest200"]
 
 
@@ -46,93 +47,6 @@ def band(x: pd.Series) -> pd.Series:
 def spearman(a: pd.Series, b: pd.Series) -> float:
     ok = a.notna() & b.notna()
     return float(a[ok].rank().corr(b[ok].rank())) if ok.sum() > 2 else np.nan
-
-
-def pf(p: np.ndarray) -> float:
-    pos, neg = p[p > 0].sum(), -p[p < 0].sum()
-    return float(pos / neg) if neg > 0 else float("inf")
-
-
-def stats(p: pd.Series) -> dict:
-    a = p.to_numpy(float)
-    if len(a) == 0:
-        return {"n": 0, "win": np.nan, "mean": np.nan, "pf": np.nan}
-    return {"n": len(a), "win": (a > 0).mean() * 100, "mean": a.mean(), "pf": pf(a)}
-
-
-def fmt(x, nd=3):
-    if x is None or (isinstance(x, float) and (math.isnan(x))):
-        return "-"
-    if isinstance(x, float) and math.isinf(x):
-        return "inf"
-    return f"{x:.{nd}f}"
-
-
-def md_table(rows: list[list], header: list[str]) -> str:
-    lines = ["| " + " | ".join(header) + " |", "|" + "|".join("---" for _ in header) + "|"]
-    for r in rows:
-        lines.append("| " + " | ".join(str(c) for c in r) + " |")
-    return "\n".join(lines)
-
-
-class DayBoot:
-    """Day-cluster bootstrap: resample trading days with replacement (trades on one day share the
-    same market tape, so they are not independent)."""
-
-    def __init__(self, df: pd.DataFrame, n_boot: int = N_BOOT, seed: int = SEED):
-        self.df = df
-        days = df["date"].to_numpy()
-        self.uniq, self.code = np.unique(days, return_inverse=True)
-        d = len(self.uniq)
-        rng = np.random.default_rng(seed)
-        self.W = rng.multinomial(d, np.full(d, 1.0 / d), size=n_boot).astype(float)
-
-    def _sums(self, mask: np.ndarray):
-        d = len(self.uniq)
-        p = self.df["pnl_pct"].to_numpy(float)[mask]
-        c = self.code[mask]
-        s = np.bincount(c, weights=p, minlength=d)
-        n = np.bincount(c, minlength=d).astype(float)
-        pos = np.bincount(c, weights=np.clip(p, 0, None), minlength=d)
-        neg = np.bincount(c, weights=np.clip(-p, 0, None), minlength=d)
-        return self.W @ s, self.W @ n, self.W @ pos, self.W @ neg
-
-    def cell(self, mask: np.ndarray) -> dict:
-        s, n, pos, neg = self._sums(mask)
-        with np.errstate(divide="ignore", invalid="ignore"):
-            mean = s / n
-            pfs = pos / neg
-        mean, pfs = mean[np.isfinite(mean)], pfs[np.isfinite(pfs)]
-        q = lambda a: (np.percentile(a, 2.5), np.percentile(a, 97.5)) if len(a) else (np.nan, np.nan)  # noqa: E731
-        return {"mean_ci": q(mean), "pf_ci": q(pfs)}
-
-    def diff(self, mask_a: np.ndarray, mask_b: np.ndarray) -> tuple[float, float]:
-        sa, na, _, _ = self._sums(mask_a)
-        sb, nb, _, _ = self._sums(mask_b)
-        with np.errstate(divide="ignore", invalid="ignore"):
-            dd = sa / na - sb / nb
-        dd = dd[np.isfinite(dd)]
-        return (np.percentile(dd, 2.5), np.percentile(dd, 97.5)) if len(dd) else (np.nan, np.nan)
-
-    def stratified_diff(self, strata: pd.Series, mask_a: np.ndarray, mask_b: np.ndarray):
-        """Precision-weighted (nA*nB/(nA+nB)) average over strata of (mean A - mean B)."""
-        num = np.zeros(self.W.shape[0])
-        den = np.zeros(self.W.shape[0])
-        for s in strata.dropna().unique():
-            m = (strata == s).to_numpy()
-            sa, na, _, _ = self._sums(mask_a & m)
-            sb, nb, _, _ = self._sums(mask_b & m)
-            with np.errstate(divide="ignore", invalid="ignore"):
-                dd = sa / na - sb / nb
-            with np.errstate(divide="ignore", invalid="ignore"):
-                w = na * nb / (na + nb)
-            ok = np.isfinite(dd) & np.isfinite(w)
-            num[ok] += (dd * w)[ok]
-            den[ok] += w[ok]
-        with np.errstate(divide="ignore", invalid="ignore"):
-            r = num / den
-        r = r[np.isfinite(r)]
-        return (np.percentile(r, 2.5), np.percentile(r, 97.5)) if len(r) else (np.nan, np.nan)
 
 
 def stratified_point(df: pd.DataFrame, strata: pd.Series, ma: pd.Series, mb: pd.Series) -> float:
@@ -428,15 +342,8 @@ def evaluate(s: dict[str, pd.DataFrame], boot: dict, cfg: Cfg, period: str = "mo
     comps25 = comparisons(f25) if f25 is not None else [(None, None, None)] * len(comparisons(bt))
     for (lab, ma, mb), (_, fa, fb), (_, ga, gb) in zip(comparisons(bt), comparisons(f30), comps25):
         d_bt, na, nb, pfa, pfb = diff_of(bt, ma, mb)
-        same, elig = 0, 0
-        yrs = []
-        for y, x in bt.groupby("year"):
-            mya, myb = ma.loc[x.index], mb.loc[x.index]
-            dy, nya, nyb, _, _ = diff_of(x, mya, myb)
-            if nya >= MIN_YEAR_N and nyb >= MIN_YEAR_N:
-                elig += 1
-                same += int(np.sign(dy) == np.sign(d_bt))
-                yrs.append(f"{y}:{dy:+.4f}")
+        same, elig, per_year = year_stability(bt, ma, mb, "pnl_pct", d_bt)
+        yrs = [f"{r['year']}:{r['d']:+.4f}" for r in per_year if r["eligible"]]
         d_f, fna, fnb, fpa, fpb = diff_of(f30, fa, fb)
         ci = boot[cfg.fw].diff(fa.to_numpy(), fb.to_numpy()) if fna >= 5 and fnb >= 5 else (np.nan, np.nan)
         months = []
@@ -445,7 +352,7 @@ def evaluate(s: dict[str, pd.DataFrame], boot: dict, cfg: Cfg, period: str = "mo
             mo = mo[5:] if period == "month" else mo
             months.append(f"{mo}:{dm:+.3f} ({nma}/{nmb})" if np.isfinite(dm) else f"{mo}:-")
         d_g, gna, gnb, _, _ = diff_of(f25, ga, gb) if f25 is not None else (np.nan, 0, 0, np.nan, np.nan)
-        bt_ok = elig > 0 and same >= math.ceil(2 * elig / 3)
+        bt_ok = year_rule_ok(same, elig)
         fw_sign = bool(np.isfinite(d_f) and np.sign(d_f) == np.sign(d_bt))
         fw_ci = bool(np.isfinite(ci[0]) and (ci[0] > 0 or ci[1] < 0))
         if bt_ok and fw_sign and fw_ci:
@@ -578,9 +485,8 @@ def side_sets(d: dict[str, pd.DataFrame], group: str, cfg: Cfg) -> str:
 def holdout_split(bt: pd.DataFrame, start: str, end: str | None = None) -> dict[str, pd.DataFrame]:
     """Split the primary backtest main set by entry date: discovery = date < start, holdout =
     start <= date <= end (end inclusive, None = to the end of the data)."""
-    disc = bt[bt["date"] < start]
-    hold = bt[(bt["date"] >= start) & ((bt["date"] <= end) if end else True)]
-    return {"BT discovery": disc.copy(), "BT holdout": hold.copy()}
+    disc, hold = _holdout_split(bt, start, end)
+    return {"BT discovery": disc, "BT holdout": hold}
 
 
 def holdout_cfg(label: str) -> Cfg:
@@ -596,7 +502,7 @@ def holdout_section(s: dict[str, pd.DataFrame], cfg: Cfg, start: str, end: str |
     sh = holdout_split(s[cfg.bt], start, end)
     hc = holdout_cfg(cfg.label)
     boot = {"BT holdout": DayBoot(sh["BT holdout"])}
-    sh_trim = {k: v[v["pnl_pct"].abs() <= TRIM_PNL] for k, v in sh.items()}
+    sh_trim = {k: trim(v) for k, v in sh.items()}
     boot_trim = {"BT holdout": DayBoot(sh_trim["BT holdout"])}
     txt, verdicts = candidate_table(sh, boot, sh_trim, boot_trim, hc, period="quarter",
                                     words=WORDS_HO, headers=HOLDOUT_HEADERS)
@@ -643,7 +549,7 @@ def build_report(enriched: list[Path | str], out_md: Path | str, label: str, not
     for df in s.values():
         df["cell"] = two_by_two(df)
     boot = {k: DayBoot(v) for k, v in s.items() if k in cfg.fw_names}
-    s_trim = {k: v[v["pnl_pct"].abs() <= TRIM_PNL] for k, v in s.items()}
+    s_trim = {k: trim(v) for k, v in s.items()}
     boot_trim = {k: DayBoot(v) for k, v in s_trim.items() if k in cfg.fw_names}
     can_test = cfg.bt is not None and cfg.fw is not None
     cand_txt, verdicts = candidate_table(s, boot, s_trim, boot_trim, cfg) if can_test else ("", [])

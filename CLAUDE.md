@@ -746,6 +746,52 @@ Fleet-wide result: `D:\Trading\docs\ATP_SECTOR_BREADTH_SUMMARY.md` (no candidate
 
 ---
 
+## Trade Audit + research_stats (added 2026-12-05)
+
+`trade_audit/` is the general audit of ANY trade CSV in the common schema (the `atp_breadth` input schema);
+`research_stats/` is the one small module holding the fleet's pre-registered evaluation conventions, imported
+by `atp_breadth` (report.py, sector.py) and `trade_audit`. Built from the ATP-breadth study, where the
+checks found that about 60% of DCVWAP's early-entry backtest edge was gap-through inflation.
+
+```
+cd D:\Trading\HistoricalDataStocks
+.venv\Scripts\python.exe -m trade_audit --trades <csv> [--trades <csv2> ...] --label <name> --out <dir>
+    [--where "<pandas query>"] [--tf-minutes N] [--gap-sources backtest] [--holidays file] [--no-store]
+```
+
+Writes `<out>\AUDIT.md` (an "at a glance" table, then per (source, book) set):
+(a) entry-time buckets (09:15 | 09:16-09:29 | 09:30-09:59 | 10:00-10:59 | 11:00-12:59 | 13:00-15:14) with
+day-clustered 95% CIs and big-winner shares; (b) gap-through hindsight fills, re-priced to max(level, entry
+candle open) (min for a `side` = short), a candle counting as gap-through when it opened > 0.05% beyond the
+level, run for `--gap-sources` (default backtest: forward fills are real); (c) same-bar entry/exit rate and its
+P&L share; (d) trades on non-sessions: weekends, Muhurat dates (2021-2025 hard-coded in `checks.MUHURAT`, add new
+years), days with no regular session in the 1-min store (six reference symbols), entry clock outside 09:15-15:30,
+plus `--holidays`. Real NSE weekend sessions (2024-01-20, 2024-03-02, 2024-05-18, 2025-02-01, 2026-02-01,
+`checks.WEEKEND_SESSIONS`, add new ones) are counted apart; 2021-08-07, 2022-04-09, 2022-04-30 are Dhan artefacts
+with no NSE session, and the 1-min store does contain candles for them; (e) exact duplicates, the same entry booked
+twice with different exits, and overlapping same-symbol rows; (f) price scale vs the 1-min store
+(entry_price / entry-minute close outside [0.8, 1.25], the TECHM case; rows without a matched minute are compared
+with that day's median 1-min close); (g) pnl_pct vs exit_price / entry_price.
+Same-bar convention for backtest rows without `exit_bar_start`: `exit_time` is read as the exit bar's END stamp
+(unless `exit_time_basis` / `exit_fill` marks a bar start), so write `exit_bar_start`.
+Required columns as for `atp_breadth`; `exit_price`, `exit_time`, `exit_reason`, `side`, `tf_minutes`,
+`entry_bar_start`, `exit_bar_start` are optional and switch checks on (a skipped check says so). Rows without an
+`entry_minute` are outside (a)-(c) but still go through (d)-(g). Bucket CIs draw from ONE random
+stream (seed 20261205) shared by all sets in the order listed, so a set's CI depends on the sets before it; point
+numbers do not. `D:\Trading\tools\entry_time_check.py` (-> `docs\ATP_ENTRY_TIME_CHECK.md`) is now a thin wrapper over
+`trade_audit.entry_time` and regenerates the doc byte-identically. Per-book audits: `AUDIT.md` next to each
+book's `REPORT.md` (list in `D:\Trading\docs\ATP_BREADTH_ROLLOUT.md`). Backtest scaffold rule: new backtests emit
+this schema directly (`backtesting\STRATEGY_TESTING_SCAFFOLD.md` section 1b).
+
+`research_stats` (constants + helpers; no strategy knowledge): `DayBoot` (day-clustered bootstrap, 2000 draws,
+seed 20261205), `day_mean_ci`, `year_stability` / `year_rule_ok` (>= 2/3 of years with >= 30 trades per group
+agree), `holdout_split`, `trim` (abs(pnl) > 8% sensitivity run), `MATERIAL` = 0.05 %/trade, `seed_stability` (40
+seeds), `influence` (drop the 3 most influential days), `demean` (within-day). Changing a default changes every
+study that imports it: after any edit re-run DCVWAP default + sector mode into a temp folder and diff against
+the committed outputs (the atp_breadth refactor onto research_stats was proven byte-identical this way).
+
+---
+
 ## Known Limitations
 
 - **Nifty 500:** Daily TF built 2026-09-08 (`instruments.py::NIFTY_500`, `data/daily/` now 500
