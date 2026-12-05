@@ -47,13 +47,25 @@ def main(argv: list[str] | None = None) -> None:
                                             "on the primary backtest set")
     ap.add_argument("--holdout-end", help="last holdout date, inclusive (default: end of data)")
     ap.add_argument("--report-only", action="store_true",
-                    help="skip enrichment; rebuild REPORT.md from existing <out>/<stem>_breadth.csv files")
+                    help="skip enrichment; rebuild REPORT.md from existing <out>/<stem>_breadth.csv files "
+                         "(sector mode: SECTOR_REPORT.md from <stem>_sector.csv)")
+    ap.add_argument("--group", choices=["tier", "sector"], default="tier",
+                    help="tier (default): the index-tier study, REPORT.md. sector: optional sector-breadth "
+                         "study on the default main set, writes <stem>_sector.csv, SECTOR_SELFCHECK.txt and "
+                         "SECTOR_REPORT.md; reuses <out>/<stem>_breadth.csv when present; never touches "
+                         "the default outputs")
+    ap.add_argument("--sector-map", type=Path, help="sector mode: primary-sector map CSV "
+                                                    "(HistoricalDataStocks/sector_primary.csv)")
     a = ap.parse_args(argv)
 
     stems = [p.stem for p in a.trades]
     if len(set(stems)) != len(stems):
         sys.exit(f"--trades file names must be unique (they name the outputs): {stems}")
     a.out.mkdir(parents=True, exist_ok=True)
+    if a.group == "sector":
+        from . import sector  # noqa: PLC0415
+        sector.run(a)
+        return
     enriched = [a.out / f"{s}_breadth.csv" for s in stems]
 
     sc_lines: list[str] = []

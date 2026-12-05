@@ -714,6 +714,30 @@ Without the flags the output is unchanged: DCVWAP re-run after the change is byt
 divides by zero when a tier has no trades in a set (forward books of a single-tier universe such as
 DC-Separate's NiftyNext50). Fleet-wide results: `D:\Trading\docs\ATP_BREADTH_SUMMARY.md`.
 
+**Optional sector mode (added 2026-12-05, `atp_breadth/sector.py`):** `--group sector --sector-map
+sector_primary.csv` (same `--trades/--out/--label/--bt-book/--fw-book/--holdout-*` flags). Starts from the
+default main set: reuses `<out>/<stem>_breadth.csv` when present (checked row by row against the input; else
+the default enrichment runs in memory, not written) and writes `<stem>_sector.csv` (key columns + `primary_sector`,
+`sec_up/at/dn/n`, `sec_members`, `n200_unclassified`, `sec_coverage`, `breadth_sector`, `rel_sector_pts`,
+`sector_group`), `SECTOR_SELFCHECK.txt`, `SECTOR_REPORT.md` and `sector_result.json`. Never touches REPORT.md
+or the breadth CSVs. Rules (pre-registered, quoted verbatim in each SECTOR_REPORT.md): sector peers = same
+`primary_sector`, PIT N200 member on the entry date, data at the reference minute, self excluded;
+R = sector breadth - N200 breadth (points); sector_not_ok, < 5 peers (thin) and coverage < 80% reported
+separately; primary test = R >= 0 vs R < 0 on day-demeaned pnl (day mean over the set's main-set trades),
+days with both sides only, day-cluster bootstrap; candidate rule with year test, confirmation CI, abs(pnl)
+> 8% rerun, materiality 0.05%/trade, 40-seed stability and a drop-3-days influence check. Limitation: the
+map holds today's 200 symbols only, so former members are never in the coverage denominator and the 80%
+coverage rule never fires. Default-mode output verified byte-identical after the change (DCVWAP and
+DCSEP-30 re-runs). Example (DCVWAP; other books: `run_breadth_study.py --sector` in their folders):
+
+```
+.venv\Scripts\python.exe -m atp_breadth --group sector --sector-map sector_primary.csv --label DCVWAP ^
+    --trades D:\Trading\DCVWAP\analysis\atp_breadth\trades_backtest.csv ^
+    --trades D:\Trading\DCVWAP\analysis\atp_breadth\trades_forward.csv --out D:\Trading\DCVWAP\analysis\atp_breadth
+```
+
+Fleet-wide result: `D:\Trading\docs\ATP_SECTOR_BREADTH_SUMMARY.md` (no candidate).
+
 ---
 
 ## Known Limitations
