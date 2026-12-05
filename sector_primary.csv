@@ -1,0 +1,201 @@
+symbol,nse_sector,nse_industry,nse_basic_industry,primary_sector,sector_ok,source,fetched_on
+360ONE,Financial Services,,,Other Financials,True,nifty200_csv+bank_split:sector_membership.json,2026-12-05
+ABB,Capital Goods,,,Capital Goods,True,nifty200_csv,2026-12-05
+ABCAPITAL,Financial Services,,,Other Financials,True,nifty200_csv+bank_split:sector_membership.json,2026-12-05
+ADANIENSOL,Power,,,Power,True,nifty200_csv,2026-12-05
+ADANIENT,Metals & Mining,,,Metals & Mining,True,nifty200_csv,2026-12-05
+ADANIGREEN,Power,,,Power,True,nifty200_csv,2026-12-05
+ADANIPORTS,Services,,,Services,False,nifty200_csv,2026-12-05
+ADANIPOWER,Power,,,Power,True,nifty200_csv,2026-12-05
+ALKEM,Healthcare,,,Healthcare,True,nifty500_csv,2026-12-05
+AMBUJACEM,Construction Materials,,,Construction Materials,False,nifty200_csv,2026-12-05
+APLAPOLLO,Capital Goods,,,Capital Goods,True,nifty200_csv,2026-12-05
+APOLLOHOSP,Healthcare,,,Healthcare,True,nifty200_csv,2026-12-05
+ASHOKLEY,Capital Goods,,,Capital Goods,True,nifty200_csv,2026-12-05
+ASIANPAINT,Consumer Durables,,,Consumer Durables,True,nifty200_csv,2026-12-05
+ASTRAL,Capital Goods,,,Capital Goods,True,nifty200_csv,2026-12-05
+ATGL,Oil Gas & Consumable Fuels,,,Oil Gas & Consumable Fuels,True,nifty200_csv,2026-12-05
+AUBANK,Financial Services,,,Banks,True,nifty200_csv+bank_split:sector_membership.json,2026-12-05
+AUROPHARMA,Healthcare,,,Healthcare,True,nifty200_csv,2026-12-05
+AXISBANK,Financial Services,,,Banks,True,nifty200_csv+bank_split:sector_membership.json,2026-12-05
+BAJAJ-AUTO,Automobile and Auto Components,,,Automobile and Auto Components,True,nifty200_csv,2026-12-05
+BAJAJFINSV,Financial Services,,,Other Financials,True,nifty200_csv+bank_split:sector_membership.json,2026-12-05
+BAJAJHLDNG,Financial Services,,,Other Financials,True,nifty200_csv+bank_split:sector_membership.json,2026-12-05
+BAJFINANCE,Financial Services,,,Other Financials,True,nifty200_csv+bank_split:sector_membership.json,2026-12-05
+BANKBARODA,Financial Services,,,Banks,True,nifty200_csv+bank_split:sector_membership.json,2026-12-05
+BANKINDIA,Financial Services,,,Banks,True,nifty200_csv+bank_split:sector_membership.json,2026-12-05
+BDL,Capital Goods,,,Capital Goods,True,nifty200_csv,2026-12-05
+BEL,Capital Goods,,,Capital Goods,True,nifty200_csv,2026-12-05
+BHARATFORG,Automobile and Auto Components,,,Automobile and Auto Components,True,nifty200_csv,2026-12-05
+BHARTIARTL,Telecommunication,,,Telecommunication,False,nifty200_csv,2026-12-05
+BHEL,Capital Goods,,,Capital Goods,True,nifty200_csv,2026-12-05
+BIOCON,Healthcare,,,Healthcare,True,nifty200_csv,2026-12-05
+BLUESTARCO,Consumer Durables,,,Consumer Durables,True,nifty200_csv,2026-12-05
+BOSCHLTD,Automobile and Auto Components,,,Automobile and Auto Components,True,nifty200_csv,2026-12-05
+BPCL,Oil Gas & Consumable Fuels,,,Oil Gas & Consumable Fuels,True,nifty200_csv,2026-12-05
+BRITANNIA,Fast Moving Consumer Goods,,,Fast Moving Consumer Goods,True,nifty200_csv,2026-12-05
+BSE,Financial Services,,,Other Financials,True,nifty200_csv+bank_split:sector_membership.json,2026-12-05
+CANBK,Financial Services,,,Banks,True,nifty200_csv+bank_split:sector_membership.json,2026-12-05
+CGPOWER,Capital Goods,,,Capital Goods,True,nifty200_csv,2026-12-05
+CHOLAFIN,Financial Services,,,Other Financials,True,nifty200_csv+bank_split:sector_membership.json,2026-12-05
+CIPLA,Healthcare,,,Healthcare,True,nifty200_csv,2026-12-05
+COALINDIA,Oil Gas & Consumable Fuels,,,Oil Gas & Consumable Fuels,True,nifty200_csv,2026-12-05
+COCHINSHIP,Capital Goods,,,Capital Goods,True,nifty200_csv,2026-12-05
+COFORGE,Information Technology,,,Information Technology,True,nifty200_csv,2026-12-05
+COLPAL,Fast Moving Consumer Goods,,,Fast Moving Consumer Goods,True,nifty200_csv,2026-12-05
+CONCOR,Services,,,Services,False,nifty200_csv,2026-12-05
+COROMANDEL,Chemicals,,,Chemicals,True,nifty500_csv,2026-12-05
+CUMMINSIND,Capital Goods,,,Capital Goods,True,nifty200_csv,2026-12-05
+DABUR,Fast Moving Consumer Goods,,,Fast Moving Consumer Goods,True,nifty200_csv,2026-12-05
+DIVISLAB,Healthcare,,,Healthcare,True,nifty200_csv,2026-12-05
+DIXON,Consumer Durables,,,Consumer Durables,True,nifty200_csv,2026-12-05
+DLF,Realty,,,Realty,True,nifty200_csv,2026-12-05
+DMART,Consumer Services,,,Consumer Services,True,nifty200_csv,2026-12-05
+DRREDDY,Healthcare,,,Healthcare,True,nifty200_csv,2026-12-05
+EICHERMOT,Automobile and Auto Components,,,Automobile and Auto Components,True,nifty200_csv,2026-12-05
+ENRIN,Capital Goods,,,Capital Goods,True,nifty200_csv,2026-12-05
+ETERNAL,Consumer Services,,,Consumer Services,True,nifty200_csv,2026-12-05
+EXIDEIND,Automobile and Auto Components,,,Automobile and Auto Components,True,nifty200_csv,2026-12-05
+FEDERALBNK,Financial Services,,,Banks,True,nifty200_csv+bank_split:sector_membership.json,2026-12-05
+FORTIS,Healthcare,,,Healthcare,True,nifty200_csv,2026-12-05
+GAIL,Oil Gas & Consumable Fuels,,,Oil Gas & Consumable Fuels,True,nifty200_csv,2026-12-05
+GLENMARK,Healthcare,,,Healthcare,True,nifty200_csv,2026-12-05
+GMRAIRPORT,Services,,,Services,False,nifty200_csv,2026-12-05
+GODFRYPHLP,Fast Moving Consumer Goods,,,Fast Moving Consumer Goods,True,nifty200_csv,2026-12-05
+GODREJCP,Fast Moving Consumer Goods,,,Fast Moving Consumer Goods,True,nifty200_csv,2026-12-05
+GODREJPROP,Realty,,,Realty,True,nifty200_csv,2026-12-05
+GRASIM,Construction Materials,,,Construction Materials,False,nifty200_csv,2026-12-05
+GROWW,Financial Services,,,Other Financials,True,nifty200_csv+bank_split:sector_membership.json,2026-12-05
+GVT&D,Capital Goods,,,Capital Goods,True,nifty200_csv,2026-12-05
+HAL,Capital Goods,,,Capital Goods,True,nifty200_csv,2026-12-05
+HAVELLS,Consumer Durables,,,Consumer Durables,True,nifty200_csv,2026-12-05
+HCLTECH,Information Technology,,,Information Technology,True,nifty200_csv,2026-12-05
+HDFCAMC,Financial Services,,,Other Financials,True,nifty200_csv+bank_split:sector_membership.json,2026-12-05
+HDFCBANK,Financial Services,,,Banks,True,nifty200_csv+bank_split:sector_membership.json,2026-12-05
+HDFCLIFE,Financial Services,,,Other Financials,True,nifty200_csv+bank_split:sector_membership.json,2026-12-05
+HEROMOTOCO,Automobile and Auto Components,,,Automobile and Auto Components,True,nifty200_csv,2026-12-05
+HINDALCO,Metals & Mining,,,Metals & Mining,True,nifty200_csv,2026-12-05
+HINDPETRO,Oil Gas & Consumable Fuels,,,Oil Gas & Consumable Fuels,True,nifty200_csv,2026-12-05
+HINDUNILVR,Fast Moving Consumer Goods,,,Fast Moving Consumer Goods,True,nifty200_csv,2026-12-05
+HINDZINC,Metals & Mining,,,Metals & Mining,True,nifty200_csv,2026-12-05
+HUDCO,Financial Services,,,Other Financials,True,nifty500_csv+bank_split:sector_membership.json,2026-12-05
+HYUNDAI,Automobile and Auto Components,,,Automobile and Auto Components,True,nifty200_csv,2026-12-05
+ICICIAMC,Financial Services,,,Other Financials,True,nifty200_csv+bank_split:sector_membership.json,2026-12-05
+ICICIBANK,Financial Services,,,Banks,True,nifty200_csv+bank_split:sector_membership.json,2026-12-05
+ICICIGI,Financial Services,,,Other Financials,True,nifty200_csv+bank_split:sector_membership.json,2026-12-05
+IDEA,Telecommunication,,,Telecommunication,False,nifty200_csv,2026-12-05
+IDFCFIRSTB,Financial Services,,,Banks,True,nifty200_csv+bank_split:sector_membership.json,2026-12-05
+INDHOTEL,Consumer Services,,,Consumer Services,True,nifty200_csv,2026-12-05
+INDIANB,Financial Services,,,Banks,True,nifty200_csv+bank_split:sector_membership.json,2026-12-05
+INDIGO,Services,,,Services,False,nifty200_csv,2026-12-05
+INDUSINDBK,Financial Services,,,Banks,True,nifty200_csv+bank_split:sector_membership.json,2026-12-05
+INDUSTOWER,Telecommunication,,,Telecommunication,False,nifty200_csv,2026-12-05
+INFY,Information Technology,,,Information Technology,True,nifty200_csv,2026-12-05
+IOC,Oil Gas & Consumable Fuels,,,Oil Gas & Consumable Fuels,True,nifty200_csv,2026-12-05
+IRCTC,Consumer Services,,,Consumer Services,True,nifty200_csv,2026-12-05
+IREDA,Financial Services,,,Other Financials,True,nifty200_csv+bank_split:sector_membership.json,2026-12-05
+IRFC,Financial Services,,,Other Financials,True,nifty200_csv+bank_split:sector_membership.json,2026-12-05
+ITC,Fast Moving Consumer Goods,,,Fast Moving Consumer Goods,True,nifty200_csv,2026-12-05
+JINDALSTEL,Metals & Mining,,,Metals & Mining,True,nifty200_csv,2026-12-05
+JIOFIN,Financial Services,,,Other Financials,True,nifty200_csv+bank_split:sector_membership.json,2026-12-05
+JSWENERGY,Power,,,Power,True,nifty200_csv,2026-12-05
+JSWSTEEL,Metals & Mining,,,Metals & Mining,True,nifty200_csv,2026-12-05
+JUBLFOOD,Consumer Services,,,Consumer Services,True,nifty200_csv,2026-12-05
+KALYANKJIL,Consumer Durables,,,Consumer Durables,True,nifty200_csv,2026-12-05
+KEI,Capital Goods,,,Capital Goods,True,nifty200_csv,2026-12-05
+KOTAKBANK,Financial Services,,,Banks,True,nifty200_csv+bank_split:sector_membership.json,2026-12-05
+KPITTECH,Information Technology,,,Information Technology,True,nifty500_csv,2026-12-05
+LAURUSLABS,Healthcare,,,Healthcare,True,nifty200_csv,2026-12-05
+LENSKART,Consumer Services,,,Consumer Services,True,nifty200_csv,2026-12-05
+LGEINDIA,Consumer Durables,,,Consumer Durables,True,nifty200_csv,2026-12-05
+LICHSGFIN,Financial Services,,,Other Financials,True,nifty200_csv+bank_split:sector_membership.json,2026-12-05
+LODHA,Realty,,,Realty,True,nifty200_csv,2026-12-05
+LT,Construction,,,Construction,False,nifty200_csv,2026-12-05
+LTF,Financial Services,,,Other Financials,True,nifty200_csv+bank_split:sector_membership.json,2026-12-05
+LTM,Information Technology,,,Information Technology,True,nifty200_csv,2026-12-05
+LUPIN,Healthcare,,,Healthcare,True,nifty200_csv,2026-12-05
+M&M,Automobile and Auto Components,,,Automobile and Auto Components,True,nifty200_csv,2026-12-05
+M&MFIN,Financial Services,,,Other Financials,True,nifty200_csv+bank_split:sector_membership.json,2026-12-05
+MANKIND,Healthcare,,,Healthcare,True,nifty200_csv,2026-12-05
+MARICO,Fast Moving Consumer Goods,,,Fast Moving Consumer Goods,True,nifty200_csv,2026-12-05
+MARUTI,Automobile and Auto Components,,,Automobile and Auto Components,True,nifty200_csv,2026-12-05
+MAXHEALTH,Healthcare,,,Healthcare,True,nifty200_csv,2026-12-05
+MAZDOCK,Capital Goods,,,Capital Goods,True,nifty200_csv,2026-12-05
+MCX,Financial Services,,,Other Financials,True,nifty200_csv+bank_split:sector_membership.json,2026-12-05
+MFSL,Financial Services,,,Other Financials,True,nifty200_csv+bank_split:sector_membership.json,2026-12-05
+MOTHERSON,Automobile and Auto Components,,,Automobile and Auto Components,True,nifty200_csv,2026-12-05
+MOTILALOFS,Financial Services,,,Other Financials,True,nifty200_csv+bank_split:sector_membership.json,2026-12-05
+MPHASIS,Information Technology,,,Information Technology,True,nifty200_csv,2026-12-05
+MRF,Automobile and Auto Components,,,Automobile and Auto Components,True,nifty200_csv,2026-12-05
+MUTHOOTFIN,Financial Services,,,Other Financials,True,nifty200_csv+bank_split:sector_membership.json,2026-12-05
+NATIONALUM,Metals & Mining,,,Metals & Mining,True,nifty200_csv,2026-12-05
+NAUKRI,Consumer Services,,,Consumer Services,True,nifty200_csv,2026-12-05
+NESTLEIND,Fast Moving Consumer Goods,,,Fast Moving Consumer Goods,True,nifty200_csv,2026-12-05
+NHPC,Power,,,Power,True,nifty200_csv,2026-12-05
+NMDC,Metals & Mining,,,Metals & Mining,True,nifty200_csv,2026-12-05
+NTPC,Power,,,Power,True,nifty200_csv,2026-12-05
+NYKAA,Consumer Services,,,Consumer Services,True,nifty200_csv,2026-12-05
+OBEROIRLTY,Realty,,,Realty,True,nifty200_csv,2026-12-05
+OFSS,Information Technology,,,Information Technology,True,nifty200_csv,2026-12-05
+OIL,Oil Gas & Consumable Fuels,,,Oil Gas & Consumable Fuels,True,nifty200_csv,2026-12-05
+ONGC,Oil Gas & Consumable Fuels,,,Oil Gas & Consumable Fuels,True,nifty200_csv,2026-12-05
+PAGEIND,Textiles,,,Textiles,False,nifty200_csv,2026-12-05
+PATANJALI,Fast Moving Consumer Goods,,,Fast Moving Consumer Goods,True,nifty200_csv,2026-12-05
+PAYTM,Financial Services,,,Other Financials,True,nifty200_csv+bank_split:sector_membership.json,2026-12-05
+PERSISTENT,Information Technology,,,Information Technology,True,nifty200_csv,2026-12-05
+PFC,Financial Services,,,Other Financials,True,nifty200_csv+bank_split:sector_membership.json,2026-12-05
+PHOENIXLTD,Realty,,,Realty,True,nifty200_csv,2026-12-05
+PIDILITIND,Chemicals,,,Chemicals,True,nifty200_csv,2026-12-05
+PIIND,Chemicals,,,Chemicals,True,nifty200_csv,2026-12-05
+PNB,Financial Services,,,Banks,True,nifty200_csv+bank_split:sector_membership.json,2026-12-05
+POLICYBZR,Financial Services,,,Other Financials,True,nifty200_csv+bank_split:sector_membership.json,2026-12-05
+POLYCAB,Capital Goods,,,Capital Goods,True,nifty200_csv,2026-12-05
+POWERGRID,Power,,,Power,True,nifty200_csv,2026-12-05
+POWERINDIA,Capital Goods,,,Capital Goods,True,nifty200_csv,2026-12-05
+PREMIERENE,Capital Goods,,,Capital Goods,True,nifty200_csv,2026-12-05
+PRESTIGE,Realty,,,Realty,True,nifty200_csv,2026-12-05
+RADICO,Fast Moving Consumer Goods,,,Fast Moving Consumer Goods,True,nifty200_csv,2026-12-05
+RECLTD,Financial Services,,,Other Financials,True,nifty200_csv+bank_split:sector_membership.json,2026-12-05
+RELIANCE,Oil Gas & Consumable Fuels,,,Oil Gas & Consumable Fuels,True,nifty200_csv,2026-12-05
+RVNL,Construction,,,Construction,False,nifty200_csv,2026-12-05
+SAIL,Metals & Mining,,,Metals & Mining,True,nifty200_csv,2026-12-05
+SBICARD,Financial Services,,,Other Financials,True,nifty200_csv+bank_split:sector_membership.json,2026-12-05
+SBILIFE,Financial Services,,,Other Financials,True,nifty200_csv+bank_split:sector_membership.json,2026-12-05
+SBIN,Financial Services,,,Banks,True,nifty200_csv+bank_split:sector_membership.json,2026-12-05
+SHREECEM,Construction Materials,,,Construction Materials,False,nifty500_csv,2026-12-05
+SHRIRAMFIN,Financial Services,,,Other Financials,True,nifty200_csv+bank_split:sector_membership.json,2026-12-05
+SIEMENS,Capital Goods,,,Capital Goods,True,nifty200_csv,2026-12-05
+SOLARINDS,Chemicals,,,Chemicals,True,nifty200_csv,2026-12-05
+SRF,Chemicals,,,Chemicals,True,nifty200_csv,2026-12-05
+SUNPHARMA,Healthcare,,,Healthcare,True,nifty200_csv,2026-12-05
+SUPREMEIND,Capital Goods,,,Capital Goods,True,nifty200_csv,2026-12-05
+SUZLON,Capital Goods,,,Capital Goods,True,nifty200_csv,2026-12-05
+SWIGGY,Consumer Services,,,Consumer Services,True,nifty200_csv,2026-12-05
+TATACAP,Financial Services,,,Other Financials,True,nifty200_csv+bank_split:sector_membership.json,2026-12-05
+TATACOMM,Telecommunication,,,Telecommunication,False,nifty200_csv,2026-12-05
+TATACONSUM,Fast Moving Consumer Goods,,,Fast Moving Consumer Goods,True,nifty200_csv,2026-12-05
+TATAELXSI,Information Technology,,,Information Technology,True,nifty500_csv,2026-12-05
+TATAINVEST,Financial Services,,,Other Financials,True,nifty500_csv+bank_split:sector_membership.json,2026-12-05
+TATAPOWER,Power,,,Power,True,nifty200_csv,2026-12-05
+TATASTEEL,Metals & Mining,,,Metals & Mining,True,nifty200_csv,2026-12-05
+TCS,Information Technology,,,Information Technology,True,nifty200_csv,2026-12-05
+TECHM,Information Technology,,,Information Technology,True,nifty200_csv,2026-12-05
+TIINDIA,Automobile and Auto Components,,,Automobile and Auto Components,True,nifty200_csv,2026-12-05
+TITAN,Consumer Durables,,,Consumer Durables,True,nifty200_csv,2026-12-05
+TMCV,Capital Goods,,,Capital Goods,True,nifty200_csv,2026-12-05
+TMPV,Automobile and Auto Components,,,Automobile and Auto Components,True,nifty200_csv,2026-12-05
+TORNTPHARM,Healthcare,,,Healthcare,True,nifty200_csv,2026-12-05
+TRENT,Consumer Services,,,Consumer Services,True,nifty200_csv,2026-12-05
+TVSMOTOR,Automobile and Auto Components,,,Automobile and Auto Components,True,nifty200_csv,2026-12-05
+ULTRACEMCO,Construction Materials,,,Construction Materials,False,nifty200_csv,2026-12-05
+UNIONBANK,Financial Services,,,Banks,True,nifty200_csv+bank_split:sector_membership.json,2026-12-05
+UNITDSPR,Fast Moving Consumer Goods,,,Fast Moving Consumer Goods,True,nifty200_csv,2026-12-05
+UPL,Chemicals,,,Chemicals,True,nifty200_csv,2026-12-05
+VBL,Fast Moving Consumer Goods,,,Fast Moving Consumer Goods,True,nifty200_csv,2026-12-05
+VEDL,Metals & Mining,,,Metals & Mining,True,nifty200_csv,2026-12-05
+VMM,Consumer Services,,,Consumer Services,True,nifty200_csv,2026-12-05
+VOLTAS,Consumer Durables,,,Consumer Durables,True,nifty200_csv,2026-12-05
+WAAREEENER,Capital Goods,,,Capital Goods,True,nifty200_csv,2026-12-05
+WIPRO,Information Technology,,,Information Technology,True,nifty200_csv,2026-12-05
+YESBANK,Financial Services,,,Banks,True,nifty200_csv+bank_split:sector_membership.json,2026-12-05
+ZYDUSLIFE,Healthcare,,,Healthcare,True,nifty200_csv,2026-12-05

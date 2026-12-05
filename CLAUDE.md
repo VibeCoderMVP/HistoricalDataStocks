@@ -39,6 +39,8 @@ HistoricalDataStocks/
 ├── fetch_sector_daily.py — Download daily OHLC for NSE sector indices (IDX_I segment)
 ├── fetch_sector_membership.py — Refresh sector_membership.json from NSE's constituent CSVs
 ├── sector_membership.json — symbol -> [sector(s)] map (relocated here 2026-08-31)
+├── fetch_sector_primary.py — builds sector_primary.csv (one PRIMARY sector per stock, see "Primary Sector Map")
+├── sector_primary.csv — symbol -> primary_sector + sector_ok (2026-12-05, static)
 ├── rollup.py         — Resample 5min to any N-min TF; session-aligned to 09:15 IST
 ├── query.py          — Public API: daily(), intraday(), universe_daily(), to_csv()
 ├── build_atp_1min.py — Estimated intraday ATP per 1min candle from data/1min (--refresh)
@@ -400,6 +402,50 @@ strategy indices (NIFTY INFRA, NIFTYPSE, NIFTY COMMODITIES, etc.) that could
 close some of the 85-symbol gap above — re-run the same
 filter-by-`SEM_EXCH_INSTRUMENT_TYPE=INDEX` approach, then check NSE for a
 matching constituent CSV before assuming one exists.
+
+---
+
+## Primary Sector Map (added 2026-12-05)
+
+`sector_primary.csv` puts every stock in exactly ONE sector, for the "sector ATP breadth" study
+(share of the traded stock's sector peers above their ATP at the entry minute). It is different
+from `sector_membership.json`, which is the multi-index membership of NSE's 13 sector indices
+(a stock can be in several, 85 of the 200 are in none).
+
+```
+.venv\Scripts\python.exe fetch_sector_primary.py               # fetch + rewrite sector_primary.csv
+.venv\Scripts\python.exe fetch_sector_primary.py --check-only  # fetch + report drift, write nothing
+.venv\Scripts\python.exe fetch_sector_primary.py --use-cache   # no network, newest cached download
+```
+
+**Rules (owner-approved):**
+1. Base = NSE's `Industry` column in `ind_nifty200list.csv` (NSE's "Sector" level, ~20 groups) from
+   `nsearchives.nseindia.com`. Symbols not in that file fall back to `ind_nifty500list.csv` (same
+   column); 7 of today's universe are in that case (ALKEM, COROMANDEL, HUDCO, KPITTECH, SHREECEM,
+   TATAELXSI, TATAINVEST: the HDS universe predates the 2026-09-30 Nifty 200 review). Column
+   `nse_sector` holds it.
+2. `Financial Services` is split into `Banks` / `Other Financials` (`primary_sector`). NSE's finer
+   Industry / Basic Industry exist only in the quote API (`industryInfo`), which is behind Akamai
+   bot protection and returned 403 to a scripted client (2026-12-05), so it is NOT used and
+   `nse_industry` / `nse_basic_industry` are blank. Fallback in force: Banks = members of
+   NIFTY BANK U NIFTY PSU BANK in `sector_membership.json` (itself dated 2026-08-31; refresh it
+   with `fetch_sector_membership.py` first if banks change). A company-name check ("Bank") flags any
+   mismatch; none on 2026-12-05.
+3. `sector_ok` = the primary sector has >= 6 stocks in today's HDS universe. Smaller sectors
+   (Construction Materials 4, Services 4, Telecommunication 4, Construction 2, Textiles 1) get
+   `sector_ok=False`: no sector breadth, and they are never merged into another sector.
+4. Coverage = HDS universe (`symbols/nifty200.txt` == `data/atp_1min`) plus every symbol in any
+   ATP-breadth trade CSV (`<project>/analysis/atp_breadth/**/trades_*.csv`); on 2026-12-05 the two
+   sets are identical (200). No pre-rename tickers appear (`trading_core` `renames.csv` old names).
+5. STATIC: today's classification applied to 2021-2026; `fetched_on` is the fetch date. A stock that
+   changed sector in the past is not handled. Ex-members outside the 200 are not in the file; the
+   script classifies them (N500 fallback) automatically if they ever show up in a trade CSV.
+6. Raw downloads are untrusted: `data/sector_primary_raw/<name>/<date>/` (gitignored), parsed with
+   `csv` only and validated (header, symbol pattern, row count). The script refuses to write if any
+   symbol is unclassified.
+
+**Cross-checks 2026-12-05:** N200 CSV vs N500 CSV Industry: 0 disagreements; Sep-8 vs today's N500
+CSV (`symbols/ind_nifty500list.csv`): 0 Industry changes; quote-API comparison NOT possible (403).
 
 ---
 
