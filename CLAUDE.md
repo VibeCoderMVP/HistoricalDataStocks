@@ -813,6 +813,82 @@ in `data/entry_measures/` (gitignored); result `D:\Trading\docs\CV_AT_ENTRY_SUMM
 
 ---
 
+## Breadth Store (added 2026-12-06)
+
+`breadth_store/` keeps per-minute market and sector breadth (stocks above / at / below their own ATP) as a stored
+table, so "how was the market / Banks at 10:00" is a lookup, not a recompute over ~1.9 GB of per-stock files.
+Output: `data/breadth_store/` (gitignored, ~23 MB; 1,299 sessions 2021-09-01..2026-12-04, 11.6M rows). **Not wired
+into any monitor or bat.**
+
+```
+cd D:\Trading\HistoricalDataStocks
+.venv\Scripts\python.exe -m breadth_store --refresh      # new / changed days + the last stored day (~1 min)
+.venv\Scripts\python.exe -m breadth_store                # full rebuild (~2 min)
+.venv\Scripts\python.exe -m breadth_store --check        # invariants + staleness (~40 s)
+.venv\Scripts\python.exe -m breadth_store --at "2026-10-01 10:00" --group Banks [--exclude SBIN]
+.venv\Scripts\python.exe -m breadth_store.verify [--trades <atp_breadth *_breadth.csv>]   # independent recompute
+```
+
+Estimated-source days appear only after `fetch_1min.py --refresh` + `build_atp_1min.py --refresh`; real-source days
+need neither. Today is built only after 15:35 IST.
+
+**API** (other folders: `PYTHONPATH=D:\Trading\HistoricalDataStocks`; needs pandas + pyarrow):
+
+```python
+from breadth_store import breadth_at, series, day_table, symbol_status, days
+breadth_at("2026-10-01 10:00", "N200")                    # dict or None: up/at/dn/n_with_data/members/pct_up/coverage
+breadth_at(entry_minute, "NN50", exclude_symbol="DLF")    # a trade's peers, no look-ahead
+series("2026-10-01", "Banks")                             # one day, indexed by known_at
+day_table("10:00", "N200", start="2026-01-01")            # one row per session
+symbol_status("2026-10-01 10:00", "SBIN")                 # above | at | below
+days()                                                    # per-date flags and source choice
+```
+
+**Time rule:** every time passed in, and `known_at`, is when the number is KNOWABLE; `candle_start` = known_at - 1 min.
+`breadth_at("... 10:00")` is the 09:59 candle (= the atp_breadth reference for a fill in the 10:00 minute). Naive time
+= IST. Before 09:16 = None; nothing carries over days; after the day's last candle the last row is returned (check
+`known_at`). Raw-file users: filter on `known_at`, never `candle_start`.
+
+**Tables** (`breadth/breadth_<year>.parquet`, one row per date, atp_source, group, minute): `date`, `atp_source`
+(est|real), `preferred` (bool; **raw queries must filter on it**, real days hold both sources), `grp` (N200, N50, NN50,
+R200, or a sector name; `grp` because `group` is an SQL keyword), `candle_start`, `known_at` ("HH:MM"), `up`, `at`
+(|close/atp - 1| <= 0.05%; **quote `"at"` in DuckDB SQL**, and use `df["at"]` in pandas), `dn`, `n_with_data`,
+`members` (point in time), `sector_ok` (>= 6 members; null for index groups). `stocks/stocks_<year>.parquet`: `date`,
+`atp_source`, `symbol`, `codes` (one byte per grid minute from 09:15: 0 none, 1 up, 2 at, 3 dn; this is what makes
+`exclude_symbol` exact and lets a custom basket be summed). `days.parquet`: session_type, stored, reason,
+preferred_source, real_min_coverage, source fingerprints, membership_fp, membership_after_last_build,
+off_minute_stamps.
+
+**Rules.** Same carry-forward as `atp_breadth` (latest candle of the day at or before the minute, no pre-open, nothing
+at/after 15:30). Grid ends at the day's last candle. Groups come from `index_membership.members_on` (N200 includes the
+TATAMTRDVR line in 2023-24, as atp_breadth counts it) and `sectors.sectors_on(..., "N200")` (which excludes it).
+**Source:** real Dhan ATP (`TradingWebSockets/data/atp_1m/atp_1m.db`, else `VPS_Scanner/data/bars.db`) is stored and
+preferred only if in EVERY minute 09:15..15:14 >= 90% of that day's N200 members have a real candle in the last 5
+minutes; otherwise the estimate. One row never mixes sources. The 2026-11-09..19 VPS days qualify, **but that capture
+stops at 15:14** (13 non-F&O members trade to 15:29; use `source="est"` for the last 15 minutes). Backtest
+comparisons on those days should pass `source="est"`.
+**Non-sessions** (Muhurat, junk Saturdays 2021-08-07 / 2022-04-09 / 2022-04-30) are flagged in `days.parquet` and have
+no breadth rows. Real weekend sessions are stored as `weekend_session`; a new one must be added to
+`trade_audit.checks.WEEKEND_SESSIONS` (and a new Muhurat date to `MUHURAT`), or it is skipped with a WARN.
+**Off-minute stamps** (2021-08-04..09-17, e.g. 09:36:01; 11 stored days): the candle goes to the NEXT grid minute, so
+it is never visible early; a query at an off-minute time on those days can differ from atp_breadth by that candle.
+**Refresh** rebuilds days that are new or whose source row counts / sums or membership+sector map changed (so run it
+after `index_membership_build` / `sectors_build`); a source that now has fewer rows never erases a stored day. A
+**full** build drops anything its sources no longer hold (e.g. VPS real days if bars.db is deleted).
+
+**Limits.** Estimated ATP is weak before ~10:00 (see above). The estimate covers today's 200 HDS symbols only: mean
+N200 coverage at 10:00 is 72% (2021), 75% (2022), 78% (2023), 83% (2024), 91% (2025), 98% (2026), so older breadth is
+survivor-tilted; read `coverage`. No data before 2021-09-01 (no point-in-time membership). Days after the last
+membership build use the latest list (`membership_after_last_build`). Sector labels are static (see
+`trading_core.sectors`).
+
+**Verified 2026-12-06:** 360 + 240 random cells recomputed by a plain pandas/sqlite path: all exact (incl. real-source
+and excluded-stock cells). DCVWAP backtest main set: 13,904 / 13,923 trades identical (tier up/at/dn/n/members, N200
+up/n/members, own status); all 19 others are 2021-09 off-minute entry stamps. `--refresh` from a store cut at
+2026-11-25 equals the full build row for row.
+
+---
+
 ## Known Limitations
 
 - **Nifty 500:** Daily TF built 2026-09-08 (`instruments.py::NIFTY_500`, `data/daily/` now 500
