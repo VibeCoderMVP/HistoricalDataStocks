@@ -114,15 +114,19 @@ def fetch_one(
         return None
 
     new_df = pd.concat(frames, ignore_index=True).drop_duplicates("timestamp").sort_values("timestamp")
+    # set before the refresh merge: rows appended without it were stored with a null symbol
+    new_df["symbol"] = symbol
+    new_df = new_df[["symbol", "timestamp", "open", "high", "low", "close", "volume"]]
 
-    # Merge with existing if refresh
+    # Merge with existing if refresh; a re-fetched timestamp keeps the new (complete) bar
     if refresh and out.exists():
         existing = pd.read_parquet(out)
-        merged = pd.concat([existing, new_df], ignore_index=True).drop_duplicates("timestamp").sort_values("timestamp")
+        existing["symbol"] = symbol
+        merged = (pd.concat([existing, new_df], ignore_index=True)
+                  .drop_duplicates("timestamp", keep="last").sort_values("timestamp"))
         return merged.reset_index(drop=True)
 
-    new_df["symbol"] = symbol
-    return new_df[["symbol", "timestamp", "open", "high", "low", "close", "volume"]].reset_index(drop=True)
+    return new_df.reset_index(drop=True)
 
 
 def main(symbols: dict[str, str] | None = None, years: int = 5, refresh: bool = False) -> None:

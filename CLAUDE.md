@@ -15,6 +15,7 @@ A self-contained data pipeline for Nifty 200 equity OHLCV history:
 | **Daily** | Dhan `historical_daily_data` | 5 years in 1 API call | `data/daily/{SYMBOL}.parquet` |
 | **5min** | Dhan `intraday_minute_data` (interval=5) | 5 years in 88-day chunks | `data/5min/{SYMBOL}.parquet` |
 | **1min** | Dhan `intraday_minute_data` (interval=1) | 5 years in 88-day chunks (confirmed live 2026-07-11) | `data/1min/{SYMBOL}.parquet` |
+| **Estimated ATP (1min)** | Derived from the 1min store (Dhan's API has no ATP field) | Same as 1min | `data/atp_1min/{SYMBOL}.parquet` — see "Estimated ATP Store (1min)" |
 | **Any other TF** | Rolled from 5min | Same as 5min | Not stored — computed on demand |
 | **Sector indices (5min)** | Dhan `intraday_minute_data`, `exchange_segment=IDX_I` | 5 years where available, most back to 2021-08 (see below) | `data/sector_5min/{SECTOR_NAME}.parquet` |
 | **Sector indices (daily)** | Dhan `historical_daily_data`, `exchange_segment=IDX_I` | 2021-08-31 onward for most; a few from 2023-07 (see below) | `data/sector_daily/{SECTOR_NAME}.parquet` |
@@ -40,6 +41,8 @@ HistoricalDataStocks/
 ├── sector_membership.json — symbol -> [sector(s)] map (relocated here 2026-08-31)
 ├── rollup.py         — Resample 5min to any N-min TF; session-aligned to 09:15 IST
 ├── query.py          — Public API: daily(), intraday(), universe_daily(), to_csv()
+├── build_atp_1min.py — Estimated intraday ATP per 1min candle from data/1min (--refresh)
+├── validate_atp_1min.py — ATP estimate vs real Dhan ATP (VPS bars_1m) + bhavcopy AVG_PRICE
 ├── pyproject.toml    — uv-managed dependencies
 ├── symbols/
 │   └── nifty200.txt  — 200 NSE symbols, one per line
@@ -48,7 +51,8 @@ HistoricalDataStocks/
     ├── sector_5min/  — {SECTOR_NAME}.parquet (13 files, e.g. "NIFTY IT.parquet")
     ├── sector_daily/ — {SECTOR_NAME}.parquet (13 files)
     ├── 5min/         — {SYMBOL}.parquet  (~200 files, ~2-3 GB)
-    └── 1min/         — {SYMBOL}.parquet  (~200 files, ~1.5-2 GB est.)
+    ├── 1min/         — {SYMBOL}.parquet  (200 files, ~1.4 GB)
+    └── atp_1min/     — {SYMBOL}.parquet  (200 files, ~1.9 GB, zstd) + atp_1min_*.csv/.txt reports
 ```
 
 ---
@@ -75,7 +79,19 @@ uv run python fetch_1min.py
 uv run python fetch_daily.py --force          # re-fetch all daily (1 min)
 uv run python fetch_5min.py --refresh         # fetch only new 5min bars
 uv run python fetch_1min.py --refresh         # fetch only new 1min bars
+.venv/Scripts/python.exe build_atp_1min.py --refresh   # then extend the estimated-ATP store
 ```
+
+`uv run` currently fails in this project (it tries to build it with hatchling, which has no
+`packages` config, and the TLS-intercepted pypi fetch also fails) — run scripts with
+`.venv/Scripts/python.exe <script>` instead, as `trading_core\INGEST_DAILY_BARS.bat` does.
+
+**`--refresh` bug fixed 2026-12-05 (fetch_5min.py and fetch_1min.py):** the refresh merge appended
+new rows without the `symbol` column, so every refreshed bar was stored with a null `symbol`
+(RELIANCE's 5min file had 2,240 such rows), and on overlap it kept the older, possibly partial,
+bar. Now `symbol` is set before the merge (existing rows re-stamped too, which heals old nulls
+on the next refresh) and the re-fetched bar wins. 5min files refreshed before the fix still carry
+null-symbol rows until their next `--refresh`; filter on the file name, not the column.
 
 **Single symbol:**
 
@@ -447,6 +463,111 @@ df = apply_intraday_adjustment(df, symbol="360ONE", tf="5min")  # tf="1min" for 
 - Volume is not adjusted (daily volume isn't either). Default `adjusted=False` keeps existing
   callers unchanged — consumers must opt in and can then drop the 11+5 symbol exclusions
   (except MOTHERSON).
+
+---
+
+## Estimated ATP Store (1min) (added 2026-12-05)
+
+Dhan's "ATP" (average traded price) = the day's cumulative VWAP since the first trade. The live
+feed carries it; Dhan's historical API does not, so `build_atp_1min.py` reconstructs it from
+`data/1min` for the 5-year ATP-breadth study (how many stocks close each minute above their ATP).
+
+```
+.venv/Scripts/python.exe build_atp_1min.py              # full rebuild (~5 min, 200 symbols)
+.venv/Scripts/python.exe build_atp_1min.py --refresh    # after fetch_1min.py --refresh: new days only
+.venv/Scripts/python.exe validate_atp_1min.py           # re-run both checks (~8 min)
+```
+
+**Store:** `data/atp_1min/{SYMBOL}.parquet` (zstd, ~1.9 GB), 200 symbols (the current Nifty 200
+`data/1min` set), 2021-07-12 .. 2026-12-04, 251,028 symbol-days. Columns: `time` (IST tz-aware,
+candle START, same moment as the 1min store's `timestamp`), `timestamp` (int epoch s UTC, joins to
+`data/1min`), `close`, `volume`, `cum_vol`, `atp_est`. **`atp_est` is the value at the candle's
+CLOSE** (time + 1 min), the moment the live `bars_1m` reads Dhan's ATP. It is NaN only on
+zero-volume pre-open candles. `--refresh` recomputes from the last stored day inclusive, so a
+partial day is healed (verified: refresh output == full build, byte for byte).
+
+**Estimator:** `atp_est = cumsum(tp * vol) / cumsum(vol)` per day, `tp = (O+H+L+C)/4`. Three
+candidates were declared up front (hlc3, ohlc4, close); ohlc4 had the lowest median error vs
+real ATP (rule fixed before looking) and also wins on the bhavcopy check. Prices are on the raw
+1min scale: the corporate-action factor (`intraday_adjust.py`) is one constant per session, so
+VWAP of adjusted bars = factor x VWAP of raw bars, and `close / atp_est` is scale-free.
+
+**Session rules:** pre-open candles (< 09:15, only in 2021-22 data) included; post-close candles
+(>= 15:30, 2021-22 data) excluded. Post-CAS (2026-08-03) F&O stocks have no Dhan candles after
+15:14 (and Dhan sends no ticks for the auction), so their ATP ends at the 15:14 candle; non-F&O
+stocks run to 15:29. The data itself defines the session, so no F&O list is needed (IREDA,
+BAJAJHLDNG, ENRIN, COROMANDEL switch mid-period and are handled). Skipped days, listed per symbol
+in `skipped_days`: Muhurat sessions (first candle >= 12:00) and Dhan source artefacts (2021-08-06's
+single 15:59 candle; Saturdays 2021-08-07, 2022-04-09, 2022-04-30 with ~150-250 candles from
+~11:15 and no NSE session). Real weekend sessions (2024-01-20, 2024-03-02, 2024-05-18,
+2025-02-01, 2026-02-01) start 09:15 and are kept.
+
+**Validation A — vs real Dhan ATP** (VPS_Scanner `bars_1m`, WebSocket Quote packets, 8 weekdays
+2026-11-09..19, 199 symbols, 534,325 stock-minutes; 8 symbol-days dropped on price scale).
+Sign = (close >= ATP), estimate side uses the HDS close, real side the `bars_1m` close:
+
+| tp | median err | p95 | p99 | sign agree | sign agree, same close |
+|---|---|---|---|---|---|
+| **ohlc4** | **0.0102%** | 0.058% | 0.116% | **98.15%** | 98.51% |
+| hlc3 | 0.0109% | 0.062% | 0.122% | 98.11% | 98.48% |
+| close | 0.0177% | 0.094% | 0.197% | 97.21% | 97.48% |
+
+ohlc4 by time of day (candle start): 09:15 0.073% / 86.3% sign · 09:16-19 0.045% / 90.3% ·
+09:20-29 0.028% / 94.7% · 09:30-59 0.018% / 96.7% · 10:00-11:59 0.012% / 98.0% · 12:00-13:59
+0.009% / 98.8% · 14:00-15:14 0.008% / 98.9%. From 09:30 on: 98.4%; from 10:00 on: 98.5%.
+By tier: Nifty50 0.0086% / 98.0% · NiftyNext50 0.0105% / 98.1% · Rest200 0.0108% / 98.2%.
+Sign agreement by distance |close - atp_est| / atp_est: <=0.02% (3.3% of minutes) 68.5% ·
+0.02-0.05% (5.0%) 89.4% · 0.05-0.1% (8.0%) 97.4% · 0.1-0.2% (15.1%) 99.6% · >0.2% (68.6%)
+99.96-100%. Worst symbols (median err): LGEINDIA 0.061%, TATAINVEST 0.051%, IDEA 0.045%.
+
+**Acceptance (median <= ~0.05% AND sign >= 98%): PASS overall** (0.0102%, 98.15%), but sign
+agreement is below 98% before ~10:00 and only 86% in the first minute.
+
+**Validation B — end of day vs NSE bhavcopy AVG_PRICE** (every `D:/Trading/BhavCopy` file,
+476 sessions 2025-01-01..2026-12-04, 200 symbols, 90,040 symbol-days). Expected AVG_PRICE =
+`(atp_end x V + CLOSE_PRICE x (TTL_TRD_QNTY - V)) / TTL_TRD_QNTY` with V = the day's 1min volume
+(closing-auction / post-close trades are at CLOSE_PRICE; see memory
+`reference_dhan_atp_vs_nse_avg_price`). ohlc4: median **0.0065%**, p95 0.036%, p99 0.080%,
+97.4% within 0.05% (pre-CAS 0.0063%; post-CAS F&O 0.0073%; post-CAS non-F&O 0.0077%). Real Dhan
+ATP through the same formula: 218/218 within 0.023%. Without the auction correction, post-CAS F&O
+`atp_end` alone is off by a median 0.013%. 3,192 symbol-days were excluded because the 1min history
+is Dhan-adjusted for a later split (both day high and low off by an exact ratio: TRENT, KOTAKBANK,
+MCX, HDFCAMC, TATAINVEST, PIDILITIND, ADANIPOWER, HDFCBANK, NESTLEIND, ... ~20 symbols); this is
+a price-scale difference, not an ATP error.
+
+**Where the error comes from (and why it was not tuned away):**
+- **Pre-open trade missing.** Dhan's live ATP and cumulative volume include the 09:08 pre-open
+  auction trade (RELIANCE 2026-11-18: live 09:15 volume 265,435 vs HDS 231,108; the 34,327
+  difference equals the whole-day volume gap). The HDS 1min data has no pre-open volume except
+  on a few 2021-23 days (RELIANCE: 186 pre-open candles, only 24 with volume), so the estimate
+  starts without it. That error is largest in the first minutes and
+  decays as volume accumulates. It cannot be fixed from 1min data (pre-open volume is not in
+  it), so no correction was fitted.
+- **Intra-candle distribution.** One tp per candle approximates where inside the bar the volume
+  traded. This matters most for the large, wide 09:15-09:20 candles that dominate early
+  cumulative volume.
+- **Reference noise.** `bars_1m` candles are cut by packet arrival, a few seconds behind the
+  exchange minute: its close equals the HDS close in only 71% of minutes, and the alignment test
+  cannot tell "this candle's close" from "the previous one's" (0.0109% vs 0.0107%). Some sign
+  disagreements are this timing difference, not ATP error ("same close" column).
+
+**For downstream breadth work:** treat 09:15-09:29 (and ideally to 09:59) as unreliable for
+per-stock above/below-ATP, and count a stock within ~0.05% of `atp_est` as "at ATP"/uncertain
+rather than forcing a side. Above a 0.1% distance the side agrees >=99.6%.
+
+**Coverage:** `data/atp_1min_coverage.csv` (first/last date, days, missing days vs the store
+calendar, skipped days). 171/200 start 2021-07-12; later starts are listings, plus two with short
+Dhan history (ADANIPOWER from 2024-03-18, TATAINVEST from 2024-06-03). 26 symbols have missing
+days, mostly 1-3 early-Aug-2021 days; large gaps: PATANJALI 356, ATGL 112, ADANIENSOL 102,
+CGPOWER 74, COCHINSHIP 63 (missing in Dhan's 1min source).
+**Former members not covered (accepted gap, not fetched):** `data/atp_1min_uncovered_members.csv`.
+88 of the 288 Nifty 200 ever-members over 2021-09-01..2026-10-10 (`trading_core.index_membership`)
+have no 1min data (HDFC, ZEEL, BANDHANBNK, ACC, IGL, PETRONET, TORNTPOWER, ...). Seven of the 88
+are CURRENT members added at the 2026-09-30 review (APARINDS, HINDCOPPER, LICI, MAHABANK, MEESHO,
+NLCINDIA, VAML): `instruments.py::NIFTY_200` predates that review, and still holds 7 names that
+left then (ALKEM, COROMANDEL, HUDCO, KPITTECH, SHREECEM, TATAELXSI, TATAINVEST). The store is
+the HDS Nifty 200 list, not a point-in-time universe, so a historical breadth series is
+survivorship-biased: gate each day's count on `index_membership.members_on("N200", day)`.
 
 ---
 
