@@ -318,7 +318,7 @@ def breadth_dist(s: dict[str, pd.DataFrame]) -> str:
             rows.append([name, tier, len(x), fmt(b.mean(), 1), fmt(b.median(), 1),
                          fmt(b.quantile(0.1), 1), fmt(b.quantile(0.9), 1),
                          fmt((x["breadth_n200"] * 100).mean(), 1)]
-                        + [f"{vc.get(c, 0) / len(x) * 100:.1f}%" for c in BANDS])
+                        + [f"{vc.get(c, 0) / len(x) * 100:.1f}%" if len(x) else "-" for c in BANDS])
     return md_table(rows, ["set", "tier", "n", "mean %", "median %", "p10", "p90", "N200 mean %"] + BANDS)
 
 
@@ -405,8 +405,23 @@ def diff_of(df, ma, mb):
     return a.mean() - b.mean(), len(a), len(b), pf(a.to_numpy()), pf(b.to_numpy())
 
 
-def evaluate(s: dict[str, pd.DataFrame], boot: dict, cfg: Cfg) -> list[dict]:
-    """Apply the pre-registered candidate rule to every comparison on one version of the sets."""
+WORDS_FW = {"bt": "backtest", "fw": "forward primary-set", "fwci": "forward CI"}
+WORDS_HO = {"bt": "discovery", "fw": "holdout", "fwci": "holdout CI"}
+
+
+def _period_key(df: pd.DataFrame, period: str) -> pd.Series:
+    if period == "month":
+        return df["date"].str[:7]
+    d = pd.to_datetime(df["date"])
+    return d.dt.year.astype(str) + "Q" + d.dt.quarter.astype(str)
+
+
+def evaluate(s: dict[str, pd.DataFrame], boot: dict, cfg: Cfg, period: str = "month",
+             words: dict | None = None) -> list[dict]:
+    """Apply the pre-registered candidate rule to every comparison on one version of the sets.
+    `period` / `words` only change the forward-side breakdown and the verdict wording (used by the
+    optional holdout test, where cfg.bt = discovery and cfg.fw = holdout)."""
+    w = words or WORDS_FW
     bt, f30 = s[cfg.bt], s[cfg.fw]
     f25 = s[cfg.fw2] if cfg.fw2 else None
     res = []
@@ -425,9 +440,10 @@ def evaluate(s: dict[str, pd.DataFrame], boot: dict, cfg: Cfg) -> list[dict]:
         d_f, fna, fnb, fpa, fpb = diff_of(f30, fa, fb)
         ci = boot[cfg.fw].diff(fa.to_numpy(), fb.to_numpy()) if fna >= 5 and fnb >= 5 else (np.nan, np.nan)
         months = []
-        for mo, x in f30.groupby(f30["date"].str[:7]):
+        for mo, x in f30.groupby(_period_key(f30, period)):
             dm, nma, nmb, _, _ = diff_of(x, fa.loc[x.index], fb.loc[x.index])
-            months.append(f"{mo[5:]}:{dm:+.3f} ({nma}/{nmb})" if np.isfinite(dm) else f"{mo[5:]}:-")
+            mo = mo[5:] if period == "month" else mo
+            months.append(f"{mo}:{dm:+.3f} ({nma}/{nmb})" if np.isfinite(dm) else f"{mo}:-")
         d_g, gna, gnb, _, _ = diff_of(f25, ga, gb) if f25 is not None else (np.nan, 0, 0, np.nan, np.nan)
         bt_ok = elig > 0 and same >= math.ceil(2 * elig / 3)
         fw_sign = bool(np.isfinite(d_f) and np.sign(d_f) == np.sign(d_bt))
@@ -435,12 +451,13 @@ def evaluate(s: dict[str, pd.DataFrame], boot: dict, cfg: Cfg) -> list[dict]:
         if bt_ok and fw_sign and fw_ci:
             v = "PASS"
         elif bt_ok and fw_sign:
-            v = "unconfirmed (direction consistent, forward CI includes 0)"
+            v = f"unconfirmed (direction consistent, {w['fwci']} includes 0)"
         elif not bt_ok:
-            v = "FAIL: backtest not stable across years"
+            v = f"FAIL: {w['bt']} not stable across years"
         else:
-            v = "FAIL: forward primary-set sign opposite to backtest"
-        res.append({"label": lab, "verdict": v, "pass": v == "PASS",
+            v = f"FAIL: {w['fw']} sign opposite to {w['bt']}"
+        res.append({"label": lab, "verdict": v, "pass": v == "PASS", "d_bt": d_bt, "d_fw": d_f, "ci": ci,
+                    "same": same, "elig": elig, "n_fw": (fna, fnb),
                     "row": [f"{d_bt:+.4f} ({na}/{nb}; PF {fmt(pfa, 2)} vs {fmt(pfb, 2)})" if np.isfinite(d_bt) else "-",
                             f"{same}/{elig}", " ".join(yrs),
                             f"{fmt(d_f)} ({fna}/{fnb}; PF {fmt(fpa, 2)} vs {fmt(fpb, 2)})",
@@ -448,9 +465,20 @@ def evaluate(s: dict[str, pd.DataFrame], boot: dict, cfg: Cfg) -> list[dict]:
     return res
 
 
+CAND_HEADERS = ["comparison (A vs B)", "run", "BT diff mean pnl % (nA/nB; PF A vs B)",
+                "BT years same sign", "BT per-year diff", "FW primary diff (nA/nB; PF)",
+                "FW primary 95% CI diff", "FW primary diff by month (nA/nB)",
+                "FW secondary diff (nA/nB)", "rule result"]
+HOLDOUT_HEADERS = ["comparison (A vs B)", "run", "discovery diff mean pnl % (nA/nB; PF A vs B)",
+                   "discovery years same sign", "discovery per-year diff", "holdout diff (nA/nB; PF)",
+                   "holdout 95% CI diff", "holdout diff by quarter (nA/nB)", "-", "rule result"]
+
+
 def candidate_table(s: dict[str, pd.DataFrame], boot: dict, s_trim: dict[str, pd.DataFrame],
-                    boot_trim: dict, cfg: Cfg) -> tuple[str, list[str]]:
-    full, trim = evaluate(s, boot, cfg), evaluate(s_trim, boot_trim, cfg)
+                    boot_trim: dict, cfg: Cfg, period: str = "month", words: dict | None = None,
+                    headers: list[str] | None = None) -> tuple[str, list[str]]:
+    full = evaluate(s, boot, cfg, period, words)
+    trim = evaluate(s_trim, boot_trim, cfg, period, words)
     rows, verdicts = [], []
     for f, t in zip(full, trim):
         rows.append([f["label"], "all trades"] + f["row"])
@@ -464,11 +492,7 @@ def candidate_table(s: dict[str, pd.DataFrame], boot: dict, s_trim: dict[str, pd
         else:
             v = f["verdict"].replace("PASS", "CANDIDATE")
         verdicts.append(f"{f['label']}: {v}")
-    return md_table(rows, ["comparison (A vs B)", "run", "BT diff mean pnl % (nA/nB; PF A vs B)",
-                           "BT years same sign", "BT per-year diff", "FW primary diff (nA/nB; PF)",
-                           "FW primary 95% CI diff", "FW primary diff by month (nA/nB)",
-                           "FW secondary diff (nA/nB)",
-                           "rule result"]), verdicts
+    return md_table(rows, headers or CAND_HEADERS), verdicts
 
 
 def tier_vs_n200(s: dict[str, pd.DataFrame], boot: dict) -> str:
@@ -546,6 +570,62 @@ def side_sets(d: dict[str, pd.DataFrame], group: str, cfg: Cfg) -> str:
     return md_table(rows, ["set", "split", "group", "n", "win %", "mean pnl %", "PF"])
 
 
+# --------------------------------------------------------------------------------------
+# optional: pre-registered discovery / holdout test for backtest-only strategies
+# --------------------------------------------------------------------------------------
+
+
+def holdout_split(bt: pd.DataFrame, start: str, end: str | None = None) -> dict[str, pd.DataFrame]:
+    """Split the primary backtest main set by entry date: discovery = date < start, holdout =
+    start <= date <= end (end inclusive, None = to the end of the data)."""
+    disc = bt[bt["date"] < start]
+    hold = bt[(bt["date"] >= start) & ((bt["date"] <= end) if end else True)]
+    return {"BT discovery": disc.copy(), "BT holdout": hold.copy()}
+
+
+def holdout_cfg(label: str) -> Cfg:
+    return Cfg(label=label, bt="BT discovery", fw="BT holdout", fw2=None, fw_names=["BT holdout"])
+
+
+def holdout_section(s: dict[str, pd.DataFrame], cfg: Cfg, start: str, end: str | None) -> tuple[str, list[str]]:
+    """Section 8b: the same ten comparisons, discovery years -> holdout period. Rule (fixed before
+    results, owner's brief 2026-12-05): (a) the discovery difference has the same sign in at least 2/3
+    of the discovery years where both groups have >= MIN_YEAR_N trades; (b) the holdout difference has
+    the same sign and its 95% day-cluster bootstrap CI excludes 0; (c) both hold again after dropping
+    abs(pnl) > TRIM_PNL trades."""
+    sh = holdout_split(s[cfg.bt], start, end)
+    hc = holdout_cfg(cfg.label)
+    boot = {"BT holdout": DayBoot(sh["BT holdout"])}
+    sh_trim = {k: v[v["pnl_pct"].abs() <= TRIM_PNL] for k, v in sh.items()}
+    boot_trim = {"BT holdout": DayBoot(sh_trim["BT holdout"])}
+    txt, verdicts = candidate_table(sh, boot, sh_trim, boot_trim, hc, period="quarter",
+                                    words=WORDS_HO, headers=HOLDOUT_HEADERS)
+    verdicts = [v.replace("forward CI", "holdout CI") for v in verdicts]
+    rng = lambda x: f"{x['date'].min()}..{x['date'].max()}" if len(x) else "empty"  # noqa: E731
+    head = f"""## 8b. Pre-registered holdout test (backtest only)
+
+Discovery = {cfg.bt} main-set trades dated before {start} ({len(sh['BT discovery'])} trades,
+{rng(sh['BT discovery'])}); holdout = {start}..{end or 'end of data'} ({len(sh['BT holdout'])} trades,
+{rng(sh['BT holdout'])}). Rule (fixed before results): a comparison A - B (mean pnl_pct) is a CANDIDATE
+only if (a) its discovery difference has the same sign in at least 2/3 of the discovery years where both
+groups have >= {MIN_YEAR_N} trades, (b) the holdout difference has the same sign and its 95% day-cluster
+bootstrap CI ({N_BOOT} resamples) excludes 0, and (c) (a) and (b) hold again after dropping trades with
+abs(pnl_pct) > {TRIM_PNL:g}% (discovery {len(sh['BT discovery']) - len(sh_trim['BT discovery'])}, holdout
+{len(sh['BT holdout']) - len(sh_trim['BT holdout'])} trades dropped). Same ten comparisons as section 8. The holdout
+difference is also split by calendar quarter.
+
+Outcome by own status and by tier breadth band, discovery vs holdout (holdout CI by day-cluster bootstrap):
+
+"""
+    tabs = (outcome_table(sh, "own_status", ["above", "at", "below"], boot, "own status") + "\n\n"
+            + outcome_table(sh, "tier_band", BANDS, boot, "tier breadth"))
+    tail = "\n\n".join(["", txt, "\n".join(f"* {v}" for v in verdicts), ""])
+    if not any(v.split(": ", 1)[1].startswith("CANDIDATE") for v in verdicts):
+        tail += "**No holdout candidate is robust.** "
+    tail += "A CANDIDATE here is a descriptive pattern only; nothing in this report is a live filter."
+    return head + tabs + tail, verdicts
+
+
 def _read_notes(path: Path | str | None) -> str:
     return Path(path).read_text(encoding="utf-8").strip() if path else ""
 
@@ -553,7 +633,8 @@ def _read_notes(path: Path | str | None) -> str:
 def build_report(enriched: list[Path | str], out_md: Path | str, label: str, notes: Path | str | None = None,
                  notes_end: Path | str | None = None, bt_source: str = "backtest",
                  fw_source: str = "forward", bt_book: str | None = None, fw_book: str | None = None,
-                 fw2_book: str | None = None) -> list[str]:
+                 fw2_book: str | None = None, holdout_start: str | None = None,
+                 holdout_end: str | None = None) -> list[str]:
     """Write REPORT.md from enriched CSVs. Returns the candidate verdict lines (empty if the
     candidate test could not run)."""
     d = load(enriched)
@@ -660,6 +741,10 @@ on trades whose N200 breadth covers at least 80% of the index (see the N200 cove
     else:
         parts.append("## 8. Pre-registered candidate test\n\nNot run: it needs both a backtest set "
                      f"(source `{bt_source}`) and a forward set (source `{fw_source}`) in the input.")
+    if holdout_start and cfg.bt is not None:
+        sec8b, hverdicts = holdout_section(s, cfg, holdout_start, holdout_end)
+        parts.append(sec8b)
+        verdicts = verdicts + [f"holdout {v}" for v in hverdicts]
     if notes_end:
         parts.append(_read_notes(notes_end))
     Path(out_md).write_text("\n\n".join(parts) + "\n", encoding="utf-8")

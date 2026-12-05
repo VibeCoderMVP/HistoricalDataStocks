@@ -42,6 +42,10 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--bt-book", help="primary backtest book (default: most trades)")
     ap.add_argument("--fw-book", help="primary forward book (default: most trades)")
     ap.add_argument("--fw2-book", help="secondary forward book, information only (default: next largest)")
+    ap.add_argument("--holdout-start", help="optional, backtest-only strategies: YYYY-MM-DD; adds section 8b, "
+                                            "the pre-registered discovery (before this date) / holdout test "
+                                            "on the primary backtest set")
+    ap.add_argument("--holdout-end", help="last holdout date, inclusive (default: end of data)")
     ap.add_argument("--report-only", action="store_true",
                     help="skip enrichment; rebuild REPORT.md from existing <out>/<stem>_breadth.csv files")
     a = ap.parse_args(argv)
@@ -70,7 +74,8 @@ def main(argv: list[str] | None = None) -> None:
 
     report.build_report(enriched, a.out / "REPORT.md", a.label, notes=a.notes, notes_end=a.notes_end,
                         bt_source=a.bt_source, fw_source=a.fw_source, bt_book=a.bt_book,
-                        fw_book=a.fw_book, fw2_book=a.fw2_book)
+                        fw_book=a.fw_book, fw2_book=a.fw2_book, holdout_start=a.holdout_start,
+                        holdout_end=a.holdout_end)
 
 
 if __name__ == "__main__":

@@ -590,6 +590,7 @@ cd D:\Trading\HistoricalDataStocks
 .venv\Scripts\python.exe -m atp_breadth --trades <csv> [--trades <csv2> ...] --label <strategy> --out <dir>
     [--notes front.md] [--notes-end end.md] [--selfcheck 5] [--report-only]
     [--bt-source backtest] [--fw-source forward] [--bt-book B] [--fw-book B] [--fw2-book B]
+    [--holdout-start YYYY-MM-DD [--holdout-end YYYY-MM-DD]]
 ```
 
 From another folder set `PYTHONPATH=D:\Trading\HistoricalDataStocks`.
@@ -654,6 +655,18 @@ all 2,663 DCVWAP forward trades).
 **Equivalence (2026-12-05):** the tool re-run on DCVWAP's `trades_backtest.csv` (38,375 rows) and
 `trades_forward.csv` (2,663 rows) reproduces the enriched CSVs byte for byte (0 differing cells) and
 every table number of the original REPORT.md; only prose/labels differ.
+
+**Optional holdout test (added 2026-12-05, for backtest-only strategies):** `--holdout-start` (and
+`--holdout-end`, inclusive) adds section 8b: the primary backtest main set is split into discovery
+(entries before the start) and holdout, and the same ten comparisons are run with discovery in the
+backtest role and holdout in the forward role (`report.holdout_section`, reusing `evaluate()`):
+CANDIDATE only if (a) the discovery difference has the same sign in >= 2/3 of the discovery years with
+>= 30 trades per group, (b) the holdout difference has the same sign and its day-cluster bootstrap 95%
+CI excludes 0, (c) both again after dropping abs(pnl) > 8% trades. The holdout breakdown is by quarter.
+Without the flags the output is unchanged: DCVWAP re-run after the change is byte-identical
+(enriched CSVs and REPORT.md except the "Built" timestamp line). Same commit: `breadth_dist` no longer
+divides by zero when a tier has no trades in a set (forward books of a single-tier universe such as
+DC-Separate's NiftyNext50). Fleet-wide results: `D:\Trading\docs\ATP_BREADTH_SUMMARY.md`.
 
 ---
 
