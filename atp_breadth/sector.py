@@ -39,6 +39,7 @@ import pandas as pd
 
 from . import breadth_at_entry as bae
 from . import report as R
+from . import sector_map as _sector_map
 
 SECTOR_MIN_PEERS = 5
 SECTOR_COV_MIN = 0.80
@@ -129,17 +130,9 @@ IMPL_MD = f"""## How the rules are implemented
 # --------------------------------------------------------------------------------------
 
 
-def load_sector_map(path: Path | str) -> dict[str, tuple[str, bool]]:
-    df = pd.read_csv(path, dtype=str, keep_default_na=False)
-    need = {"symbol", "primary_sector", "sector_ok"}
-    if not need <= set(df.columns):
-        raise ValueError(f"{path}: needs columns {sorted(need)}")
-    bad = df[~df["sector_ok"].isin(["True", "False"])]
-    if len(bad):
-        raise ValueError(f"{path}: sector_ok must be True/False, got {bad['sector_ok'].unique()[:5]}")
-    if df["symbol"].duplicated().any():
-        raise ValueError(f"{path}: duplicate symbols {df.loc[df['symbol'].duplicated(), 'symbol'].tolist()}")
-    return {s: (sec, ok == "True") for s, sec, ok in zip(df["symbol"], df["primary_sector"], df["sector_ok"])}
+def load_sector_map(path: Path | str | None, restrict: Path | str | None = None):
+    """Sector map object (see sector_map.py): "trading_core" (default, point-in-time) or a legacy CSV path."""
+    return _sector_map.load_sector_map(path, restrict)
 
 
 def check_aligned(inp: pd.DataFrame, enr: pd.DataFrame, name: str) -> None:
@@ -154,7 +147,7 @@ def check_aligned(inp: pd.DataFrame, enr: pd.DataFrame, name: str) -> None:
         raise SystemExit(f"{name}: pnl_pct differs between input and enriched CSV; re-run the default mode")
 
 
-def enrich_sector(df: pd.DataFrame, smap: dict[str, tuple[str, bool]], verbose: bool = True) -> pd.DataFrame:
+def enrich_sector(df: pd.DataFrame, smap, verbose: bool = True) -> pd.DataFrame:
     """df = default-enriched trades. Returns KEEP columns + SECTOR_COLS (sector columns only on main rows)."""
     im = bae._membership()
     out = df[KEEP].copy().reset_index(drop=True)
@@ -177,24 +170,23 @@ def enrich_sector(df: pd.DataFrame, smap: dict[str, tuple[str, bool]], verbose: 
         key = (d, sector)
         if key not in mem_cache:
             n200 = im.members_on("N200", d)
-            mem = frozenset(s for s in n200 if s in smap and smap[s][0] == sector)
-            uncl = sum(1 for s in n200 if s not in smap)
-            mem_cache[key] = (mem, uncl)
+            mem_cache[key] = (smap.members(n200, sector, d), smap.unclassified(n200, d))
         return mem_cache[key]
 
     for i in np.flatnonzero(~main):
         cols["sector_group"][i] = "not_main"
     for i in np.flatnonzero(main):
         sym = out.at[i, "symbol"]
-        if sym not in smap:
+        sector = smap.sector(sym)
+        if sector is None:
             cols["sector_group"][i] = "excl_sector_unmapped"
             continue
-        sector, ok = smap[sym]
+        d = pd.Timestamp(em[i], unit="s", tz="UTC").tz_convert("Asia/Kolkata").date()
+        ok = smap.ok(sector, sym, d)           # trading_core map: point in time on the entry date
         cols["primary_sector"][i], cols["sector_ok"][i] = sector, ok
         if not ok:
             cols["sector_group"][i] = "sector_not_ok"
             continue
-        d = pd.Timestamp(em[i], unit="s", tz="UTC").tz_convert("Asia/Kolkata").date()
         mem, uncl = sector_members(d, sector)
         peers = mem - {sym}
         cidx = np.array([col[s] for s in peers if s in col], dtype=int)
@@ -230,10 +222,16 @@ def enrich_sector(df: pd.DataFrame, smap: dict[str, tuple[str, bool]], verbose: 
 # --------------------------------------------------------------------------------------
 
 
-def selfcheck_sector(sec: pd.DataFrame, map_path: Path | str, k: int = 5, seed: int = 7) -> list[str]:
+def selfcheck_sector(sec: pd.DataFrame, map_path: Path | str, k: int = 5, seed: int = 7, smap=None) -> list[str]:
     im = bae._membership()
-    with open(map_path, newline="", encoding="utf-8") as fh:
-        smap = {r["symbol"]: (r["primary_sector"], r["sector_ok"] == "True") for r in csv.DictReader(fh)}
+    if smap is None or smap.kind == "csv":      # legacy CSV: independent csv-module read
+        with open(map_path, newline="", encoding="utf-8") as fh:
+            smap_d = {r["symbol"]: (r["primary_sector"], r["sector_ok"] == "True") for r in csv.DictReader(fh)}
+
+        def sector_of(s):
+            return smap_d.get(s, ("",))[0]
+    else:
+        sector_of = smap.sector
     pool = sec[sec["sector_group"].isin(["sector_main", "thin_sector", "low_sector_coverage"])]
     pick = pool.sample(n=min(k, len(pool)), random_state=seed)
     cache: dict[str, pd.DataFrame | None] = {}
@@ -258,8 +256,8 @@ def selfcheck_sector(sec: pd.DataFrame, map_path: Path | str, k: int = 5, seed: 
     for _, t in pick.iterrows():
         em = pd.Timestamp(t["entry_minute"]).tz_convert("Asia/Kolkata")
         n200 = im.members_on("N200", em.date())
-        sector = smap[t["symbol"]][0]
-        peers = sorted(s for s in n200 if smap.get(s, ("",))[0] == sector and s != t["symbol"])
+        sector = sector_of(t["symbol"])
+        peers = sorted(s for s in n200 if sector_of(s) == sector and s != t["symbol"])
         st = [status(p, em) for p in peers]
         up, at, dn = st.count("above"), st.count("at"), st.count("below")
         nn = up + at + dn
@@ -472,10 +470,34 @@ def load_sector_csvs(paths: list[Path]) -> dict[str, pd.DataFrame]:
             for k, v in parts.items()}
 
 
+TC_MAP_BULLET = """* **Sector map.** `trading_core.sectors` (the shared, point-in-time-aware map; NSE Industry level, Financial
+  Services split into Banks / Other Financials). It classifies every Nifty 200 ever-member since 2021-09-01,
+  so former members are in the sector's membership and in the coverage denominator (they have no ATP data
+  here, so they lower coverage instead of vanishing); `n200_unclassified` should be 0. **The label is
+  static: today's NSE classification is applied to 2021-2026**; a stock that changed sector is not handled.
+  `sector_ok` is evaluated per trade on its entry date: the sector has >= 6 PIT N200 members that day, so
+  it can differ between years.
+"""
+
+
+def impl_md(smap=None) -> str:
+    """IMPL_MD, with the trading_core variant of the sector-map bullet (legacy CSV runs keep the old text)."""
+    if smap is None or getattr(smap, "legacy_text", True):
+        return IMPL_MD
+    i, j = IMPL_MD.index("* **Sector map.**"), IMPL_MD.index("* **Order of the separate sets:**")
+    return IMPL_MD[:i] + TC_MAP_BULLET + IMPL_MD[j:]
+
+
+def unclassified_note(smap=None) -> str:
+    if smap is None or getattr(smap, "legacy_text", True):
+        return ("that are not in the static map, i.e. former members, never in the denominator")
+    return "that the trading_core map does not classify (expected none)"
+
+
 def build_sector_report(paths: list[Path], out_md: Path, label: str, map_path: Path | str,
                         bt_source="backtest", fw_source="forward", bt_book=None, fw_book=None,
                         fw2_book=None, holdout_start=None, holdout_end=None,
-                        notes: Path | None = None, notes_end: Path | None = None) -> dict:
+                        notes: Path | None = None, notes_end: Path | None = None, smap=None) -> dict:
     d = load_sector_csvs(paths)
     cfg = R.configure(d, label, bt_source, fw_source, bt_book, fw_book, fw2_book)
     full = {n: d[src][d[src]["book"] == b].copy() for n, src, b in cfg.groups}
@@ -510,7 +532,7 @@ Sets: {names}. Test sets: first period = {first_name or 'none'}, confirmation = 
 {'' if holdout else f'Secondary forward set (information only): {cfg.fw2 or "none"}.'}
 """)
     P.append(RULES_MD.strip())
-    P.append(IMPL_MD.strip())
+    P.append(impl_md(smap).strip())
     if notes:
         P.append(Path(notes).read_text(encoding="utf-8").strip())
 
@@ -547,7 +569,7 @@ Sets: {names}. Test sets: first period = {first_name or 'none'}, confirmation = 
                          _f(g["n200_unclassified"].median(), 0), _f(g["n200_coverage"].median(), 2)])
     sec1 += ("\n\nSector coverage by year (trades with a sector_ok sector; coverage = peers with data / PIT N200 "
              "members of the sector that the map classifies; `unclassified` = PIT N200 members on the entry date "
-             "that are not in the static map, i.e. former members, never in the denominator):\n\n"
+             + unclassified_note(smap) + "):\n\n"
              + R.md_table(rows, ["set", "year", "n", "median sector coverage", "coverage < 80%",
                                  "median peers with data", "peers < 5", "median unclassified N200 members",
                                  "median N200 coverage"]))
@@ -731,9 +753,9 @@ def _json_default(o):
 
 
 def run(a) -> None:
-    if not a.sector_map:
-        raise SystemExit("--group sector needs --sector-map <csv>")
-    smap = load_sector_map(a.sector_map)
+    spec = a.sector_map or _sector_map.TRADING_CORE      # default: the shared trading_core map
+    smap = load_sector_map(spec, getattr(a, "sector_restrict", None))
+    print(f"sector map: {spec}" + (f" restricted to {a.sector_restrict}" if getattr(a, "sector_restrict", None) else ""))
     stems = [p.stem for p in a.trades]
     outs = [a.out / f"{s}_sector.csv" for s in stems]
     if not a.report_only:
@@ -755,9 +777,9 @@ def run(a) -> None:
             print(f"wrote {dst} ({(pd.Timestamp.now() - t0).total_seconds():.0f}s)")
             if a.selfcheck:
                 sc.append(f"{dst.name}:")
-                sc += selfcheck_sector(res, a.sector_map, a.selfcheck)
+                sc += selfcheck_sector(res, spec, a.selfcheck, smap=smap)
         if sc:
             (a.out / "SECTOR_SELFCHECK.txt").write_text("\n".join(sc) + "\n", encoding="utf-8")
-    build_sector_report(outs, a.out / "SECTOR_REPORT.md", a.label, a.sector_map, a.bt_source, a.fw_source,
+    build_sector_report(outs, a.out / "SECTOR_REPORT.md", a.label, spec, a.bt_source, a.fw_source,
                         a.bt_book, a.fw_book, a.fw2_book, a.holdout_start, a.holdout_end,
-                        notes=a.notes, notes_end=a.notes_end)
+                        notes=a.notes, notes_end=a.notes_end, smap=smap)

@@ -1,4 +1,8 @@
 """
+LEGACY (2026-12-05): superseded by `trading_core.sectors_build` (python -m trading_core.sectors_build), which writes
+the canonical map for every Nifty 200 ever-member into trading_core. This script and sector_primary.csv are frozen
+so the committed ATP-sector-breadth studies reproduce byte for byte; do not re-run it to refresh anything.
+
 fetch_sector_primary.py -- build the PRIMARY-SECTOR map (every stock in exactly one sector)
 for the "sector ATP breadth" study.
 

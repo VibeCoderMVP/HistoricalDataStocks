@@ -54,8 +54,12 @@ def main(argv: list[str] | None = None) -> None:
                          "study on the default main set, writes <stem>_sector.csv, SECTOR_SELFCHECK.txt and "
                          "SECTOR_REPORT.md; reuses <out>/<stem>_breadth.csv when present; never touches "
                          "the default outputs")
-    ap.add_argument("--sector-map", type=Path, help="sector mode: primary-sector map CSV "
-                                                    "(HistoricalDataStocks/sector_primary.csv)")
+    ap.add_argument("--sector-map", type=Path, help="sector mode: `trading_core` (default: the shared "
+                                                    "point-in-time trading_core.sectors map) or a legacy "
+                                                    "primary-sector CSV (HistoricalDataStocks/sector_primary.csv)")
+    ap.add_argument("--sector-restrict", type=Path, help="with --sector-map trading_core: legacy-equivalence mode, "
+                                                         "only the symbols of this legacy CSV, with its static "
+                                                         "sector_ok (output must equal the CSV run's)")
     a = ap.parse_args(argv)
 
     stems = [p.stem for p in a.trades]

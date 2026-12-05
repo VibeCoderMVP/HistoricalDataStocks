@@ -38,9 +38,9 @@ HistoricalDataStocks/
 ├── fetch_sector_5min.py — Download 5yr 5min OHLCV for NSE sector indices (IDX_I segment)
 ├── fetch_sector_daily.py — Download daily OHLC for NSE sector indices (IDX_I segment)
 ├── fetch_sector_membership.py — Refresh sector_membership.json from NSE's constituent CSVs
-├── sector_membership.json — symbol -> [sector(s)] map (relocated here 2026-08-31)
-├── fetch_sector_primary.py — builds sector_primary.csv (one PRIMARY sector per stock, see "Primary Sector Map")
-├── sector_primary.csv — symbol -> primary_sector + sector_ok (2026-12-05, static)
+├── sector_membership.json — symbol -> [sector(s)] map (relocated here 2026-08-31; refreshed 2026-12-05)
+├── fetch_sector_primary.py — LEGACY builder of sector_primary.csv (superseded by `trading_core.sectors_build`, see "Primary Sector Map")
+├── sector_primary.csv — FROZEN legacy map (200 symbols, static sector_ok); canonical map is `trading_core.sectors`
 ├── rollup.py         — Resample 5min to any N-min TF; session-aligned to 09:15 IST
 ├── query.py          — Public API: daily(), intraday(), universe_daily(), to_csv()
 ├── build_atp_1min.py — Estimated intraday ATP per 1min candle from data/1min (--refresh)
@@ -407,6 +407,11 @@ matching constituent CSV before assuming one exists.
 
 ## Primary Sector Map (added 2026-12-05)
 
+> **Canonical map moved to `trading_core.sectors` (2026-12-05)**: all 288 Nifty 200 ever-members since 2021-09-01, point-in-time
+> `sector_ok`, builder `python -m trading_core.sectors_build`; docs in `trading_core/CLAUDE.md`. Everything below describes the
+> legacy `sector_primary.csv` (frozen, 200 symbols, static `sector_ok`; kept so committed studies reproduce byte for byte).
+> `fetch_sector_primary.py` is no longer the builder and `sector_primary.csv` is no longer refreshed.
+
 `sector_primary.csv` puts every stock in exactly ONE sector, for the "sector ATP breadth" study
 (share of the traded stock's sector peers above their ATP at the entry minute). It is different
 from `sector_membership.json`, which is the multi-index membership of NSE's 13 sector indices
@@ -715,7 +720,8 @@ divides by zero when a tier has no trades in a set (forward books of a single-ti
 DC-Separate's NiftyNext50). Fleet-wide results: `D:\Trading\docs\ATP_BREADTH_SUMMARY.md`.
 
 **Optional sector mode (added 2026-12-05, `atp_breadth/sector.py`):** `--group sector --sector-map
-sector_primary.csv` (same `--trades/--out/--label/--bt-book/--fw-book/--holdout-*` flags). Starts from the
+trading_core` (default when the flag is omitted: the shared `trading_core.sectors` map, point-in-time `sector_ok`; a legacy CSV path such as
+`sector_primary.csv` still works and reproduces every committed result; `--sector-restrict sector_primary.csv` = legacy-equivalence mode) (same `--trades/--out/--label/--bt-book/--fw-book/--holdout-*` flags). Starts from the
 default main set: reuses `<out>/<stem>_breadth.csv` when present (checked row by row against the input; else
 the default enrichment runs in memory, not written) and writes `<stem>_sector.csv` (key columns + `primary_sector`,
 `sec_up/at/dn/n`, `sec_members`, `n200_unclassified`, `sec_coverage`, `breadth_sector`, `rel_sector_pts`,
@@ -725,9 +731,9 @@ or the breadth CSVs. Rules (pre-registered, quoted verbatim in each SECTOR_REPOR
 R = sector breadth - N200 breadth (points); sector_not_ok, < 5 peers (thin) and coverage < 80% reported
 separately; primary test = R >= 0 vs R < 0 on day-demeaned pnl (day mean over the set's main-set trades),
 days with both sides only, day-cluster bootstrap; candidate rule with year test, confirmation CI, abs(pnl)
-> 8% rerun, materiality 0.05%/trade, 40-seed stability and a drop-3-days influence check. Limitation: the
-map holds today's 200 symbols only, so former members are never in the coverage denominator and the 80%
-coverage rule never fires. Default-mode output verified byte-identical after the change (DCVWAP and
+> 8% rerun, materiality 0.05%/trade, 40-seed stability and a drop-3-days influence check. Limitation of the legacy CSV: it
+holds today's 200 symbols only, so former members are never in the coverage denominator and the 80%
+coverage rule never fires (the trading_core map has no such gap). Default-mode output verified byte-identical after the change (DCVWAP and
 DCSEP-30 re-runs). Example (DCVWAP; other books: `run_breadth_study.py --sector` in their folders):
 
 ```
