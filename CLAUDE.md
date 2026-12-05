@@ -43,6 +43,7 @@ HistoricalDataStocks/
 ├── query.py          — Public API: daily(), intraday(), universe_daily(), to_csv()
 ├── build_atp_1min.py — Estimated intraday ATP per 1min candle from data/1min (--refresh)
 ├── validate_atp_1min.py — ATP estimate vs real Dhan ATP (VPS bars_1m) + bhavcopy AVG_PRICE
+├── atp_breadth/      — shared ATP-breadth-at-entry study tool (`python -m atp_breadth`, see "ATP Breadth Tool")
 ├── pyproject.toml    — uv-managed dependencies
 ├── symbols/
 │   └── nifty200.txt  — 200 NSE symbols, one per line
@@ -568,6 +569,91 @@ NLCINDIA, VAML): `instruments.py::NIFTY_200` predates that review, and still hol
 left then (ALKEM, COROMANDEL, HUDCO, KPITTECH, SHREECEM, TATAELXSI, TATAINVEST). The store is
 the HDS Nifty 200 list, not a point-in-time universe, so a historical breadth series is
 survivorship-biased: gate each day's count on `index_membership.members_on("N200", day)`.
+
+---
+
+## ATP Breadth Tool (added 2026-12-05)
+
+Shared home of the "ATP breadth at entry" study first built for DCVWAP
+(`DCVWAP/analysis/atp_breadth/`, commit c652863, independently validated). For any intraday
+long strategy's trade list it answers: at the minute of each entry, was the traded stock above its
+own ATP, and what share of its index-tier peers were? Reads `data/atp_1min` (estimated ATP, see
+above), `data/1min` and `trading_core.index_membership` (point-in-time tiers). Package:
+`atp_breadth/` (`breadth_at_entry.py` enrichment + self-check, `report.py` REPORT.md,
+`entry_minute.py` helper, `cli.py`).
+
+**Run** (HDS venv, from this folder; `uv run` fails here; ~1 min per 40k trades, ~6 min for the
+DCVWAP pair):
+
+```
+cd D:\Trading\HistoricalDataStocks
+.venv\Scripts\python.exe -m atp_breadth --trades <csv> [--trades <csv2> ...] --label <strategy> --out <dir>
+    [--notes front.md] [--notes-end end.md] [--selfcheck 5] [--report-only]
+    [--bt-source backtest] [--fw-source forward] [--bt-book B] [--fw-book B] [--fw2-book B]
+```
+
+From another folder set `PYTHONPATH=D:\Trading\HistoricalDataStocks`.
+
+**Input schema** (one row per round trip, long side; several CSVs may be given):
+
+| Column | Required | Meaning |
+|---|---|---|
+| `symbol` | yes | NSE symbol as in `data/1min` / `data/atp_1min` |
+| `entry_minute` | yes | **tz-aware ISO, IST**, START of the 1-min candle in which the fill happened (e.g. `2026-11-09T10:12:00+05:30`). Blank = unmatched (reported as `excl_unmatched`). A string without UTC offset is rejected. |
+| `entry_price` | yes | fill price (checked against the entry minute's range / scale) |
+| `pnl_pct` | yes | gross P&L, % of entry (no costs) |
+| `source` | yes | `backtest` or `forward` (override with `--bt-source/--fw-source`); other values are reported as extra sets |
+| `book` | yes | variant label, e.g. `30min_intraday`; each (source, book) is one set in the report |
+| `tier` | optional | `Nifty50` / `NiftyNext50` / `Rest200` / `NonMember` / `NA`; computed on the entry date from `index_membership` if absent |
+| `n200_member` | optional | bool; derived from `tier` if absent |
+| `exit_time`, `fill_rule`, other columns | optional | carried through to the enriched CSV untouched |
+
+**Sets in the report:** primary backtest set = the `--bt-source` book with most trades (or
+`--bt-book`); primary forward set = same for `--fw-source` (or `--fw-book`); the next forward book
+(or `--fw2-book`) is a secondary, information-only set. Every other (source, book) is still
+tabulated. The candidate test (section 8) needs both a backtest and a forward set; without both it
+is skipped with a note and the rest still runs. Set labels drop a trailing `_intraday`.
+
+**Output** in `--out`: `<stem>_breadth.csv` per input (input + 21 columns: `own_status`,
+`own_dist_pct`, `fill_status`, `breadth_tier`, `peers_*`, `coverage`, `breadth_n200`, `n200_*`,
+`early`, `analysis_group`, ...; column meanings in `DCVWAP/analysis/atp_breadth/README.md`),
+`REPORT.md`, `SELFCHECK.txt`. `--notes` / `--notes-end` are optional markdown files inserted after
+the header / appended at the end: put strategy-specific findings and caveats there, never in the
+code (DCVWAP's are `DCVWAP/analysis/atp_breadth/notes_front.md` and `notes_end.md`).
+
+**Rules (fixed, do not re-tune):** reference = previous COMPLETED 1-min candle (`time <=
+entry_minute - 1 min`, same day, carried forward); pre-open candles (< 09:15) never a reference;
+status = close vs `atp_est`, within +-0.05% = "at"; peers = point-in-time members of the traded
+stock's own tier (N50 / NN50 / R200) minus the stock itself, "at" peers in the denominator only; main
+set excludes 09:15 fills, other no-prior-candle trades, scale mismatches (entry_price / 1-min close
+outside [0.8, 1.25]), entries 09:16-09:29 (`early`), tier coverage < 80% (`low_coverage`),
+NonMember / NA tiers. Report: exclusion funnel, own-status mix, fixed breadth bands, own x tier
+2x2, per tier, per-year stability, tier vs N200, day-clustered bootstrap (2000 resamples), the
+pre-registered candidate rule plus the abs(pnl) > 8% sensitivity run, N200 coverage by year.
+`SELFCHECK.txt` = 5 random trades recomputed through an independent plain-pandas path (the run
+aborts on a mismatch). The ATP estimate is unreliable before ~10:00 (sign agreement 86-95% before
+09:30), and the store only holds today's 200 HDS symbols: read the coverage tables before trusting
+a backtest year.
+
+**Deriving `entry_minute` from a TF-bar entry** (most strategies only know the bar):
+
+```python
+from atp_breadth.entry_minute import attach_entry_minute   # run with HDS on sys.path
+trades = attach_entry_minute(trades, bar_start_col="entry_bar_start",   # START of the fill bar, IST
+                             tf_minutes=30,                 # int, or name of a column
+                             fill_rule="touch_high_ge_level")  # or retest_low_le_level / bar_close, or a column
+trades.to_csv("trades.csv", index=False)                    # entry_minute is now tz-aware ISO
+```
+
+`touch_high_ge_level` = first 1-min candle in the bar with high >= entry_price (long breakout);
+`retest_low_le_level` = first with low <= entry_price (retest of a level from above); `bar_close` =
+last candle of the bar. Unmatched trades get a blank entry_minute and `entry_time_basis` =
+`unmatched_*`. Same logic as `DCVWAP/analysis/atp_breadth/extract_trades.py` (verified identical on
+all 2,663 DCVWAP forward trades).
+
+**Equivalence (2026-12-05):** the tool re-run on DCVWAP's `trades_backtest.csv` (38,375 rows) and
+`trades_forward.csv` (2,663 rows) reproduces the enriched CSVs byte for byte (0 differing cells) and
+every table number of the original REPORT.md; only prose/labels differ.
 
 ---
 
