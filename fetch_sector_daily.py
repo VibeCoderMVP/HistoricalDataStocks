@@ -49,14 +49,15 @@ def _client() -> dhanhq:
 
 
 def fetch_one(client: dhanhq, sector: str, security_id: str, years: int = 5) -> pd.DataFrame | None:
-    today = datetime.now().strftime("%Y-%m-%d")
+    # Dhan's daily to_date is exclusive: ask for tomorrow to get today.
+    to_date = (datetime.now() + timedelta(days=1)).strftime("%Y-%m-%d")
     from_date = (datetime.now() - timedelta(days=years * 365)).strftime("%Y-%m-%d")
     r = client.historical_daily_data(
         security_id=security_id,
         exchange_segment="IDX_I",
         instrument_type="INDEX",
         from_date=from_date,
-        to_date=today,
+        to_date=to_date,
         expiry_code=0,
     )
     if r.get("status") != "success" or not isinstance(r.get("data"), dict):
@@ -73,7 +74,22 @@ def fetch_one(client: dhanhq, sector: str, security_id: str, years: int = 5) -> 
         "volume": data["volume"],
     })
     df["symbol"] = sector
-    return df[["symbol", "date", "open", "high", "low", "close", "volume"]].sort_values("date").reset_index(drop=True)
+    df = df[["symbol", "date", "open", "high", "low", "close", "volume"]]
+    return drop_unfinished_day(df, datetime.now()).sort_values("date").reset_index(drop=True)
+
+
+def drop_unfinished_day(df: pd.DataFrame, now: datetime) -> pd.DataFrame:
+    """Drop today's bar while the session is still running. The stored `date` is one day EARLY
+    (see the Dhan date shift in this docstring), so the true day is date + 1."""
+    if now.hour >= 16:
+        return df
+    return df[df["date"] + pd.Timedelta(days=1) < pd.Timestamp(now).normalize()]
+
+
+def merge_history(old: pd.DataFrame, new: pd.DataFrame) -> pd.DataFrame:
+    """Keep rows older than the fetch window; a re-fetched date takes the new values."""
+    both = pd.concat([old, new], ignore_index=True)
+    return both.drop_duplicates("date", keep="last").sort_values("date").reset_index(drop=True)
 
 
 def main(sectors: dict[str, str] | None = None, years: int = 5, force: bool = False) -> None:
@@ -90,6 +106,8 @@ def main(sectors: dict[str, str] | None = None, years: int = 5, force: bool = Fa
             continue
         df = fetch_one(client, name, sec_id, years)
         if df is not None and not df.empty:
+            if out.exists():
+                df = merge_history(pd.read_parquet(out), df)
             df.to_parquet(out, index=False)
             print(f"[{i:3d}/{total}] {name:26s} - {len(df):4d} bars  ({df['date'].min().date()} to {df['date'].max().date()})")
         else:
@@ -100,6 +118,7 @@ def main(sectors: dict[str, str] | None = None, years: int = 5, force: bool = Fa
     print(f"\nDone. {total - len(failed)}/{total} sector indices saved.")
     if failed:
         print("Failed:", failed)
+        sys.exit(1)
 
 
 if __name__ == "__main__":

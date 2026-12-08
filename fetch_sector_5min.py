@@ -40,6 +40,8 @@ DATA_DIR = Path(__file__).parent / "data" / "sector_5min"
 ENV_PATH = Path("D:/Trading/TradingWebSockets/.env")
 CHUNK_DAYS = 88
 SLEEP = 0.25
+OVERLAP_DAYS = 5   # --refresh re-reads this many days, so a half-built or missed bar is replaced
+ATTEMPTS = 3
 
 
 def _client() -> dhanhq:
@@ -74,7 +76,7 @@ def fetch_one(client: dhanhq, sector: str, security_id: str, years: int = 5,
 
     if refresh and out.exists():
         last_ts = _last_stored_ts(out)
-        from_dt = last_ts + timedelta(seconds=1) if last_ts else today - timedelta(days=years * 365)
+        from_dt = last_ts - timedelta(days=OVERLAP_DAYS) if last_ts else today - timedelta(days=years * 365)
     else:
         from_dt = today - timedelta(days=years * 365)
 
@@ -84,39 +86,59 @@ def fetch_one(client: dhanhq, sector: str, security_id: str, years: int = 5,
 
     frames = []
     for from_str, to_str in chunks:
-        r = client.intraday_minute_data(
-            security_id=security_id,
-            exchange_segment="IDX_I",
-            instrument_type="INDEX",
-            from_date=from_str,
-            to_date=to_str,
-            interval=5,
-        )
-        if r.get("status") == "success" and isinstance(r.get("data"), dict):
-            data = r["data"]
-            if data.get("timestamp"):
-                frames.append(pd.DataFrame({
-                    "timestamp": data["timestamp"],
-                    "open":      data["open"],
-                    "high":      data["high"],
-                    "low":       data["low"],
-                    "close":     data["close"],
-                    "volume":    data["volume"],
-                }))
-        time.sleep(SLEEP)
+        for attempt in range(ATTEMPTS):
+            r = client.intraday_minute_data(
+                security_id=security_id,
+                exchange_segment="IDX_I",
+                instrument_type="INDEX",
+                from_date=from_str,
+                to_date=to_str,
+                interval=5,
+            )
+            time.sleep(SLEEP)
+            if r.get("status") == "success" and isinstance(r.get("data"), dict):
+                break
+            time.sleep(1 + attempt)
+        else:
+            # A skipped chunk would leave a hole that no later --refresh goes back for.
+            # An index that did not exist yet answers like an error, so only --refresh gives up.
+            if refresh:
+                print(f"  {sector}: chunk {from_str}..{to_str} failed: {r.get('remarks')}")
+                return None
+            continue
+        data = r["data"]
+        if data.get("timestamp"):
+            frames.append(pd.DataFrame({
+                "timestamp": data["timestamp"],
+                "open":      data["open"],
+                "high":      data["high"],
+                "low":       data["low"],
+                "close":     data["close"],
+                "volume":    data["volume"],
+            }))
 
     if not frames:
         return None
 
-    new_df = pd.concat(frames, ignore_index=True).drop_duplicates("timestamp").sort_values("timestamp")
-
+    new_df = drop_close_snapshot(pd.concat(frames, ignore_index=True))
     if refresh and out.exists():
-        existing = pd.read_parquet(out)
-        merged = pd.concat([existing, new_df], ignore_index=True).drop_duplicates("timestamp").sort_values("timestamp")
-        return merged.reset_index(drop=True)
+        new_df = pd.concat([pd.read_parquet(out), new_df], ignore_index=True)
+    return merge_bars(new_df, sector)
 
-    new_df["symbol"] = sector
-    return new_df[["symbol", "timestamp", "open", "high", "low", "close", "volume"]].reset_index(drop=True)
+
+def drop_close_snapshot(df: pd.DataFrame) -> pd.DataFrame:
+    """Drop the flat zero-volume bar Dhan appends when asked after the close (freshly fetched
+    rows only; what is already on disk is left alone)."""
+    ist = pd.to_datetime(df["timestamp"], unit="s") + pd.Timedelta(hours=5, minutes=30)
+    stub = (df["volume"] == 0) & (df["high"] == df["low"]) & (ist.dt.hour * 60 + ist.dt.minute >= 15 * 60 + 30)
+    return df[~stub]
+
+
+def merge_bars(df: pd.DataFrame, sector: str) -> pd.DataFrame:
+    """One row per timestamp, the later (freshly fetched) row winning; symbol always filled."""
+    df = df.drop_duplicates("timestamp", keep="last").sort_values("timestamp").copy()
+    df["symbol"] = sector
+    return df[["symbol", "timestamp", "open", "high", "low", "close", "volume"]].reset_index(drop=True)
 
 
 def main(sectors: dict[str, str] | None = None, years: int = 5, refresh: bool = False) -> None:
@@ -145,6 +167,7 @@ def main(sectors: dict[str, str] | None = None, years: int = 5, refresh: bool = 
     print(f"\nDone. {total - len(failed)}/{total} sector indices saved.")
     if failed:
         print("Failed:", failed)
+        sys.exit(1)
 
 
 if __name__ == "__main__":

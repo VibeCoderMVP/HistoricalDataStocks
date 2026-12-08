@@ -313,6 +313,12 @@ scrip) dropped → 500 real names, 300 new vs Nifty200.
 
 ## Sector Indices (added 2026-07-12, GapDC-Test sector-correlation build)
 
+> **2026-12-08:** both sector fetches now run every evening via `trading_core\REFRESH_SECTOR_DATA.bat`.
+> `fetch_sector_5min.py --refresh` re-reads the last 5 days (it used to keep a half-built last bar and leave
+> `symbol` blank on appended rows) and exits 1 on any failure. `fetch_sector_daily.py` now asks for tomorrow
+> as `to_date`, keeps history older than its window, and still stamps dates one day early.
+> The older notes below about manual refresh and a paused P1 poller are superseded.
+
 Dhan's instrument master (`https://images.dhan.co/api-data/api-scrip-master.csv`)
 lists every NSE sector index (NIFTY IT, NIFTY BANK, NIFTY METAL, NIFTY AUTO,
 NIFTY PHARMA, NIFTY FMCG, NIFTY REALTY, NIFTY MEDIA, NIFTY PSU BANK, NIFTY
