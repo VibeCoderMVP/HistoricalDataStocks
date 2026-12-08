@@ -33,7 +33,19 @@ from pathlib import Path
 
 import pandas as pd
 
+from nse_special_sessions import MUHURAT, WEEKEND_SESSIONS
+
 DATA_5MIN = Path(__file__).parent / "data" / "5min"
+
+
+def drop_non_session_bars(df: pd.DataFrame) -> pd.DataFrame:
+    """Drop bars that are not a regular NSE session or are not trades: weekend dates NSE did
+    not open (vendor artefacts), Muhurat dates, and zero or negative volume (padding rows).
+    Real weekend sessions such as Budget day are kept."""
+    day = df.index.tz_localize(None).normalize()
+    weekend = (day.dayofweek >= 5) & ~day.isin(pd.to_datetime(sorted(WEEKEND_SESSIONS)))
+    muhurat = day.isin(pd.to_datetime(sorted(MUHURAT)))
+    return df[~(weekend | muhurat) & (df["volume"] > 0).to_numpy()]
 
 
 def load_5min(
@@ -41,7 +53,7 @@ def load_5min(
     from_date: str | None = None,
     to_date: str | None = None,
 ) -> pd.DataFrame:
-    """Load 5min Parquet as IST-indexed OHLCV DataFrame."""
+    """Load 5min Parquet as IST-indexed OHLCV DataFrame, regular-session trade bars only."""
     path = DATA_5MIN / f"{symbol}.parquet"
     if not path.exists():
         raise FileNotFoundError(f"No 5min data for {symbol}. Run fetch_5min.py first.")
@@ -53,6 +65,7 @@ def load_5min(
     df = df.set_index("datetime")[["open", "high", "low", "close", "volume"]].sort_index()
     # Market hours filter
     df = df.between_time("09:15", "15:30")
+    df = drop_non_session_bars(df)
     if from_date:
         df = df[from_date:]
     if to_date:
