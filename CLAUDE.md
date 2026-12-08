@@ -219,6 +219,12 @@ Volume aggregation: `SUM` of all constituent 5min volumes. This is required for
 any volume-based indicator (VWAP, VWMA, OBV, volume ratio). Confirmed: 5min
 volume sum == 25min sum == 125min sum for the same session.
 
+**Non-session and no-trade bars are dropped by `load_5min()` (2026-12-08, `drop_non_session_bars`):** weekend
+dates NSE did not open, Muhurat dates, and rows with zero or negative volume. Real weekend sessions are kept. The
+dates live in `nse_special_sessions.py` (shared with `trade_audit`); add new Muhurat and weekend dates there.
+`query.intraday()` and `rollup()` inherit this. Not covered: code that reads the parquet files directly, and cached
+`data/{N}min` files until rebuilt (`precompute_tf.py --force`).
+
 ---
 
 ## Dhan Date Shift (Daily TF)
@@ -770,10 +776,10 @@ Writes `<out>\AUDIT.md` (an "at a glance" table, then per (source, book) set):
 day-clustered 95% CIs and big-winner shares; (b) gap-through hindsight fills, re-priced to max(level, entry
 candle open) (min for a `side` = short), a candle counting as gap-through when it opened > 0.05% beyond the
 level, run for `--gap-sources` (default backtest: forward fills are real); (c) same-bar entry/exit rate and its
-P&L share; (d) trades on non-sessions: weekends, Muhurat dates (2021-2025 hard-coded in `checks.MUHURAT`, add new
+P&L share; (d) trades on non-sessions: weekends, Muhurat dates (2021-2026 in `nse_special_sessions.MUHURAT`, add new
 years), days with no regular session in the 1-min store (six reference symbols), entry clock outside 09:15-15:30,
 plus `--holidays`. Real NSE weekend sessions (2024-01-20, 2024-03-02, 2024-05-18, 2025-02-01, 2026-02-01,
-`checks.WEEKEND_SESSIONS`, add new ones) are counted apart; 2021-08-07, 2022-04-09, 2022-04-30 are Dhan artefacts
+`nse_special_sessions.WEEKEND_SESSIONS`, add new ones) are counted apart; 2021-08-07, 2022-04-09, 2022-04-30 are Dhan artefacts
 with no NSE session, and the 1-min store does contain candles for them; (e) exact duplicates, the same entry booked
 twice with different exits, and overlapping same-symbol rows; (f) price scale vs the 1-min store
 (entry_price / entry-minute close outside [0.8, 1.25], the TECHM case; rows without a matched minute are compared
@@ -875,7 +881,7 @@ stops at 15:14** (13 non-F&O members trade to 15:29; use `source="est"` for the 
 comparisons on those days should pass `source="est"`.
 **Non-sessions** (Muhurat, junk Saturdays 2021-08-07 / 2022-04-09 / 2022-04-30) are flagged in `days.parquet` and have
 no breadth rows. Real weekend sessions are stored as `weekend_session`; a new one must be added to
-`trade_audit.checks.WEEKEND_SESSIONS` (and a new Muhurat date to `MUHURAT`), or it is skipped with a WARN.
+`nse_special_sessions.WEEKEND_SESSIONS` (and a new Muhurat date to `MUHURAT`), or it is skipped with a WARN.
 **Off-minute stamps** (2021-08-04..09-17, e.g. 09:36:01; 11 stored days): the candle goes to the NEXT grid minute, so
 it is never visible early; a query at an off-minute time on those days can differ from atp_breadth by that candle.
 **Refresh** rebuilds days that are new or whose source row counts / sums or membership+sector map changed (so run it
