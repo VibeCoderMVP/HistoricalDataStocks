@@ -315,6 +315,26 @@ scrip) dropped → 500 real names, 300 new vs Nifty200.
 `build_intraday_adjustment.py` re-run over the new symbols. `fetch_5min.py` has no
 `--nifty500` flag yet.
 
+**TWT cash-market list: 5min DONE for 287 of 288 new symbols (2026-12-12).** The owner's TRADE WITH TRUST quote export
+(369 cash symbols; `symbols/twt_cm_stocks.txt`, `instruments.py::TWT_CM_STOCKS`) has 81 names in the Nifty 200, 221 more in the
+Nifty 500 and 67 in neither. `fetch_5min_twt.py` fetched 2021-06-28 to 2026-12-11 for the 288 missing from `data/5min` (now 487
+files), skipping existing files, and refuses to write a file whose session closes differ from `data/daily` by more than 2%
+(guards a stale or reused Dhan id, see the HEG note above). Results: 287 written, **HFCL dropped** (id 21954 returns nothing; the
+instrument master lists 21951, not pursued). Caveats:
+- **67 of the new symbols have no `data/daily` file** (not in the Nifty 500), so the intraday adjustment table cannot be built for
+  them: their 5min bars are raw. 16 symbols across the list show a >35% single-bar jump. NTD-TScan excludes both groups from its
+  clean numbers.
+- `build_intraday_adjustment.py --tf 5min` was re-run over all 487 symbols on 2026-12-12 (48 symbols carry a factor). The
+  previous table is kept as `data/intraday_adjustment_5min.parquet.bak_2026-12-12_pre_twt`.
+- **No refresh is set up for the 287 new files**: `fetch_5min.py --refresh` only covers the Nifty 200, and `fetch_5min_twt.py`
+  skips symbols that already have a file. They end 2026-12-11 until one of the two is extended.
+- 1min was not fetched for these symbols.
+
+**Nifty 50 index 5min, 2017-04-03 to 2026-12-11** (`data/index_5min/NIFTY 50.parquet`, 181,736 bars, Dhan security id 13,
+IDX_I, written 2026-12-12 by a one-off probe in the NTD-TScan study). Dhan serves index 5min back to 2017-04-03 (empty before),
+far deeper than the live store `trading_core/data/index_five_min_bars.db` (from 2025-01-01). The columns are the raw Dhan fields
+(`timestamp` epoch UTC, `open`..`volume`, `time` IST), not the HDS schema. Not refreshed.
+
 ---
 
 ## Sector Indices (added 2026-07-12, GapDC-Test sector-correlation build)
@@ -906,6 +926,7 @@ up/n/members, own status); all 19 others are 2021-09 off-minute entry stamps. `-
 - **Nifty 500:** Daily TF built 2026-09-08 (`instruments.py::NIFTY_500`, `data/daily/` now 500
   files, split-adjustment verified — see "Nifty 500" section above). 5min/1min TF still Nifty 200
   only (deferred by the user; the intraday split-adjustment blocker is fixed on read since 2026-10-26).
+  **Exception, 2026-12-12:** 5min also covers 287 more symbols (the TWT list), see "Nifty 500" above.
 - **Corporate actions:** the **daily** store IS split/bonus-adjusted throughout its history
   (confirmed 2026-07-26 against NSE's real corporate-action ex-dates via
   `fetch_corporate_actions.py` — no price discontinuity at any confirmed split/bonus date).
