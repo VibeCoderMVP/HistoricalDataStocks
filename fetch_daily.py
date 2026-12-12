@@ -37,7 +37,7 @@ truststore.inject_into_ssl()
 from dhanhq import DhanContext, dhanhq
 from dotenv import load_dotenv
 
-from instruments import NIFTY_200, NIFTY_500
+from instruments import NIFTY_200, NIFTY_500, TWT_CM_STOCKS
 
 DATA_DIR = Path(__file__).parent / "data" / "daily"
 ENV_PATH = Path("D:/Trading/TradingWebSockets/.env")
@@ -148,7 +148,14 @@ if __name__ == "__main__":
     parser.add_argument("--force", action="store_true", help="Re-fetch even if file exists")
     parser.add_argument("--nifty500", action="store_true",
                         help="Use the full NIFTY_500 universe (existing files skipped unless --force)")
+    parser.add_argument("--twt", action="store_true",
+                        help="TWT-CM-Stocks symbols outside the Nifty 500 (67 on 2026-12-12); run in addition to --nifty500")
     args = parser.parse_args()
+
+    if args.twt:
+        extra = {s: i for s, i in TWT_CM_STOCKS.items() if s not in NIFTY_500}
+        main(symbols=extra, years=args.years, force=args.force)
+        sys.exit(0)
 
     base_map = NIFTY_500 if args.nifty500 else NIFTY_200
     syms = {args.symbol: base_map[args.symbol]} if args.symbol else (

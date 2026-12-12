@@ -33,7 +33,7 @@ truststore.inject_into_ssl()
 from dhanhq import DhanContext, dhanhq
 from dotenv import load_dotenv
 
-from instruments import NIFTY_200
+from instruments import NIFTY_200, TWT_CM_STOCKS
 
 DATA_DIR = Path(__file__).parent / "data" / "5min"
 ENV_PATH = Path("D:/Trading/TradingWebSockets/.env")
@@ -162,7 +162,17 @@ if __name__ == "__main__":
     parser.add_argument("--symbol", help="Single symbol (e.g. RELIANCE)")
     parser.add_argument("--years", type=int, default=5, help="Years of history (default 5)")
     parser.add_argument("--refresh", action="store_true", help="Incremental: only fetch new bars")
+    parser.add_argument("--twt", action="store_true",
+                        help="with --refresh: Nifty 200 plus the TWT-CM-Stocks list (only symbols that already have a file)")
     args = parser.parse_args()
+
+    if args.twt:
+        if not args.refresh:
+            print("ERROR: --twt is a refresh option; first fetches go through fetch_5min_twt.py")
+            sys.exit(1)
+        both = {**NIFTY_200, **{s: i for s, i in TWT_CM_STOCKS.items() if (DATA_DIR / f"{s}.parquet").exists()}}
+        main(symbols=both, years=args.years, refresh=True)
+        sys.exit(0)
 
     syms = {args.symbol: NIFTY_200[args.symbol]} if args.symbol else None
     if args.symbol and args.symbol not in NIFTY_200:
