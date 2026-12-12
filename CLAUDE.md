@@ -321,13 +321,16 @@ Nifty 500 and 67 in neither. `fetch_5min_twt.py` fetched 2021-06-28 to 2026-12-1
 files), skipping existing files, and refuses to write a file whose session closes differ from `data/daily` by more than 2%
 (guards a stale or reused Dhan id, see the HEG note above). Results: 287 written, **HFCL dropped** (id 21954 returns nothing; the
 instrument master lists 21951, not pursued). Caveats:
-- **67 of the new symbols have no `data/daily` file** (not in the Nifty 500), so the intraday adjustment table cannot be built for
-  them: their 5min bars are raw. 16 symbols across the list show a >35% single-bar jump. NTD-TScan excludes both groups from its
-  clean numbers.
-- `build_intraday_adjustment.py --tf 5min` was re-run over all 487 symbols on 2026-12-12 (48 symbols carry a factor). The
-  previous table is kept as `data/intraday_adjustment_5min.parquet.bak_2026-12-12_pre_twt`.
-- **No refresh is set up for the 287 new files**: `fetch_5min.py --refresh` only covers the Nifty 200, and `fetch_5min_twt.py`
-  skips symbols that already have a file. They end 2026-12-11 until one of the two is extended.
+- **Update 2026-12-12 (same day):** the 67 symbols outside the Nifty 500 now have `data/daily` files (`fetch_daily.py --twt`, Dhan,
+  same adjusted source as the rest; 2021-12-12 onward), and `build_intraday_adjustment.py --tf 5min` was re-run over all 487
+  (9 of the 67 carry a real factor: MAHSEAMLES x0.5, RAYMOND x0.20 + demerger step, QUESS x0.47, RATNAMANI, SKFINDIA, TRIVENI,
+  DBREALTY, MAHLIFE; backup `data/intraday_adjustment_5min.parquet.bak_2026-12-12_pre_twt67`). 11 symbols still show a >35% single-bar
+  jump in NTD-TScan and stay excluded from its clean numbers: AFFLE ALOKINDS CESC CGPOWER DBREALTY GPIL IRB KPRMILL MAHLIFE OLECTRA REDINGTON.
+- **Refresh set up 2026-12-12:** `fetch_5min.py --refresh --twt` extends all 487 files (Nifty 200 + TWT, ~4 min). The HDS 5min store
+  was NOT refreshed nightly before (RELIANCE ended 12-04). `trading_core\REFRESH_HDS_INTRADAY.bat` (5min refresh + adjustment table) and
+  `fetch_daily.py --force --twt` are now called from `INGEST_DAILY_BARS.bat` (evening, after the close, from its next run).
+  `fetch_5min_twt.py` is still the only way to add a NEW symbol.
+- HFCL still missing (id 21954 returns nothing).
 - 1min was not fetched for these symbols.
 
 **Nifty 50 index 5min, 2017-04-03 to 2026-12-11** (`data/index_5min/NIFTY 50.parquet`, 181,736 bars, Dhan security id 13,
