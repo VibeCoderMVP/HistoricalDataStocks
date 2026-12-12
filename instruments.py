@@ -214,6 +214,11 @@ NIFTY_500: dict[str, str] = {
 
 BROAD_INDICES: dict[str, str] = {
     "NIFTY 50": "13",
+    # added 2026-12-12 (Dhan IDX_I ids from the scrip master; daily history back to 2020-12, or 2022 for some):
+    "NIFTY NEXT 50": "38", "NIFTY MIDCAP 100": "37", "NIFTY MIDCAP 150": "1",
+    "NIFTY SMALLCAP 50": "22", "NIFTY SMALLCAP 100": "5", "NIFTY SMALLCAP 250": "3",
+    "NIFTY MIDSMALLCAP 400": "7", "NIFTY MICROCAP 250": "444",
+    "NIFTY 100": "17", "NIFTY 200": "18", "NIFTY 500": "19", "INDIA VIX": "21",
 }
 
 SECTOR_INDICES: dict[str, str] = {
